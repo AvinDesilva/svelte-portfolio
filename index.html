@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Avin's mind palace</title>
+		<meta
+			name="claude:search"
+			content="A personal site drawn as a small isometric island with two glass-roofed buildings: a workshop that holds projects and a library that holds notes. Visitors click a building to look inside and read what is there, drag to turn the island, and roll a dice to change the light."
+		/>
+		<meta
+			name="description"
+			content="Avin's projects and notes, kept in a small town: a workshop where things get built and a library where things get read."
+		/>
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="theme-color" content="#b9c9b8" />
+		<link rel="icon" href="./favicon.ico" />
+		<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+	</head>
+	<body>
+		<canvas id="town" aria-hidden="true"></canvas>
+
+		<header>
+			<h1><a href="#town-square">Avin's mind palace</a></h1>
+			<p>The workshop is where I build things. The library is where I read and take notes.</p>
+			<nav aria-label="Places">
+				<a href="#workshop">Projects</a>
+				<a href="#library">Notes</a>
+			</nav>
+		</header>
+
+		<div id="signs">
+			<a class="sign" href="#workshop" data-place="workshop"
+				><span><strong>Workshop</strong> Projects</span></a
+			>
+			<a class="sign" href="#library" data-place="library"
+				><span><strong>Library</strong> Notes</span></a
+			>
+			<a class="tag" href="#battle-review" data-bench="battle-review"><span>Battle Review</span></a>
+			<a class="tag" href="#tup-calculator" data-bench="tup-calculator"
+				><span>TUP Calculator</span></a
+			>
+		</div>
+
+		<main>
+			<section id="workshop" aria-labelledby="workshop-title" tabindex="-1">
+				<a class="close" href="#town-square">Back to town</a>
+				<h2 id="workshop-title">Workshop</h2>
+				<p>Things I've built, each on its own bench.</p>
+				<article id="battle-review">
+					<img
+						src="./src/assets/battle-review.webp"
+						width="1440"
+						height="900"
+						loading="lazy"
+						alt="A turn from the sample game, with the board on the left and its rating on the right"
+					/>
+					<h3>Battle Review</h3>
+					<p>
+						Replays your Pokémon TCG Live games and shows which turns had a better play. Paste a
+						battle log and it rebuilds the game turn by turn, estimates your Prize cards, and rates
+						each of your turns Best, Good, Inaccuracy or Mistake, like a chess review.
+					</p>
+					<p class="links">
+						<a href="https://rotomreview.app">Open Battle Review</a>
+						<a href="https://github.com/AvinDesilva/pokemon-ai-agent">See the code</a>
+					</p>
+				</article>
+				<article id="tup-calculator">
+					<img
+						src="./src/assets/tup-calculator.webp"
+						width="1440"
+						height="900"
+						loading="lazy"
+						alt="A sample result of nine years until payback, beside a price chart"
+					/>
+					<h3>TUP Calculator</h3>
+					<p>
+						Works out how many years a growth stock takes to earn back its price. Automating my
+						favorite way of evaluating growth stocks: calculating the time until payback.
+					</p>
+					<p class="links">
+						<a href="https://tupcalculator.org">Open TUP Calculator</a>
+						<a href="https://github.com/AvinDesilva/tup-calculator">See the code</a>
+					</p>
+				</article>
+			</section>
+
+			<section id="library" aria-labelledby="library-title" tabindex="-1">
+				<a class="close" href="#town-square">Back to town</a>
+				<h2 id="library-title">Library</h2>
+				<p>Notes on books, lectures and anything interesting.</p>
+				<p class="empty">
+					The first note is still being written. The monkey is typing as fast as it can.
+				</p>
+			</section>
+		</main>
+
+		<button id="dice" type="button">Roll the dice</button>
+		<p id="mood" role="status"></p>
+
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

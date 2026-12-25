@@ -1,38 +1,31 @@
-# create-svelte
+# Avin's mind palace
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/master/packages/create-svelte).
+A portfolio drawn as a small isometric town. The workshop holds projects and the library holds notes.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```bash
-# create a new project in the current directory
-npm create svelte@latest
-
-# create a new project in my-app
-npm create svelte@latest my-app
 ```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```bash
+npm install
 npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+npm run build    # type check, then a static site in build/
 ```
 
-## Building
+## Where things are
 
-To create a production version of your app:
+| Where                                | What                                                                                           |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `index.html`                         | All the words: the heading, each project and the library. It reads as a plain page without 3D. |
+| `src/main.ts`                        | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
+| `src/town/index.ts`                  | Camera, light, clicks and the drawing loop.                                                    |
+| `src/town/land.ts`                   | The island, river, bridge, trees and mountains.                                                |
+| `src/town/building.ts`               | Walls and glass roofs, shared by both buildings.                                               |
+| `src/town/workshop.ts`, `library.ts` | What is inside each building and what its people do.                                           |
+| `src/town/people.ts`                 | One small person, with joints, and the crowd that draws them all together.                     |
 
-```bash
-npm run build
-```
+The town is drawn with [three.js](https://threejs.org). Every shape is made in code, so there are no model files to
+download. Shapes that don't move are merged into one mesh per building, and all people share a few instanced meshes.
+The loop stops while the tab is hidden, and nothing moves by itself when the visitor asks for reduced motion.
 
-You can preview the production build with `npm run preview`.
+## Adding a project
 
-> To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.
+1. Add an `<article id="my-project">` to the workshop in `index.html`.
+2. Build its bench in `src/town/workshop.ts` and add the bench's position to `benches`.
+3. Add a `.tag` link with `data-bench="my-project"` to `#signs` in `index.html`.

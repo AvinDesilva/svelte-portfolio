@@ -1,6 +1,7 @@
-import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-	plugins: [sveltekit()]
+	// Relative addresses, so the same build works on github.io/svelte-portfolio and on a custom domain.
+	base: './',
+	build: { outDir: 'build', chunkSizeWarningLimit: 700 }
 });

@@ -1,0 +1,319 @@
+:root {
+	--sky: #b9c9b8;
+	--ink: #1f2f27;
+	--paper: #fbf8f1;
+	--orange: #f39a2d;
+	--navy: #2c4468;
+	color-scheme: light;
+}
+* {
+	box-sizing: border-box;
+	min-width: 0;
+}
+body {
+	margin: 0;
+	background: var(--sky);
+	color: var(--ink);
+	font:
+		17px/1.5 'Gabarito Variable',
+		'Trebuchet MS',
+		sans-serif;
+	transition: background 0.6s;
+}
+h1,
+h2,
+h3,
+p {
+	margin: 0;
+	text-wrap: pretty;
+}
+h1,
+h2 {
+	font-size: clamp(2rem, 3.4vw, 3rem);
+	font-weight: 750;
+	line-height: 1.05;
+	letter-spacing: -0.02em;
+}
+h3 {
+	font-size: 1.5rem;
+	font-weight: 700;
+	line-height: 1.15;
+}
+a {
+	color: inherit;
+}
+:focus-visible {
+	outline: 3px solid var(--orange);
+	outline-offset: 3px;
+	border-radius: 6px;
+}
+header {
+	max-width: 24rem;
+	padding: clamp(16px, 3vw, 36px);
+}
+header p {
+	margin-top: 0.6rem;
+}
+h1 a {
+	text-decoration: none;
+}
+nav {
+	display: flex;
+	gap: 1rem;
+	margin-top: 0.7rem;
+	font-weight: 650;
+}
+main {
+	max-width: 46rem;
+	padding: 0 16px;
+}
+section {
+	padding: 24px;
+	background: var(--paper);
+	color: #1f2f27;
+}
+article {
+	margin-top: 28px;
+}
+article img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border-radius: 8px;
+}
+article h3 {
+	margin: 14px 0 6px;
+}
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 18px;
+	margin-top: 8px;
+	font-weight: 650;
+}
+.links a,
+.close {
+	padding: 9px 0;
+}
+.empty {
+	margin-top: 24px;
+	font-size: 1.25rem;
+	line-height: 1.35;
+}
+#town,
+#signs,
+#dice,
+#mood {
+	display: none;
+}
+
+/* Everything above is the plain page. The rest applies once the town can be drawn. */
+.live body {
+	height: 100dvh;
+	overflow: hidden;
+}
+.live #town {
+	position: fixed;
+	inset: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	cursor: grab;
+	touch-action: none;
+}
+.live header {
+	position: fixed;
+	bottom: 62px;
+	left: 0;
+	pointer-events: none;
+	transition: opacity 0.25s;
+}
+[data-place='workshop'] header,
+[data-place='library'] header {
+	opacity: 0;
+	visibility: hidden;
+}
+.live header a {
+	pointer-events: auto;
+}
+.live nav {
+	position: absolute;
+	clip-path: inset(50%);
+}
+.live nav:focus-within {
+	position: static;
+	clip-path: none;
+}
+.night header {
+	color: #f3f0e4;
+}
+
+.live #signs {
+	position: fixed;
+	inset: 0;
+	display: block;
+	overflow: hidden;
+	pointer-events: none;
+}
+#signs a {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	text-decoration: none;
+	transition: opacity 0.25s;
+}
+#signs span {
+	position: absolute;
+	bottom: 0;
+	left: 0;
+	display: block;
+	padding: 9px 16px 10px;
+	border-radius: 10px;
+	background: var(--paper);
+	color: #1f2f27;
+	line-height: 1.15;
+	white-space: nowrap;
+	transform: translateX(-50%);
+	pointer-events: auto;
+	transition: translate 0.2s;
+}
+#signs span::after {
+	content: '';
+	position: absolute;
+	top: calc(100% - 1px);
+	left: 50%;
+	border: 8px solid transparent;
+	border-top-color: var(--paper);
+	transform: translateX(-50%);
+}
+#signs strong {
+	display: block;
+	font-size: 1.3rem;
+	font-weight: 750;
+}
+#signs a:hover span,
+#signs a.near span,
+#signs a:focus-visible span {
+	translate: 0 -4px;
+}
+#signs a:focus-visible {
+	outline: none;
+}
+#signs a:focus-visible span {
+	outline: 3px solid var(--orange);
+}
+#signs .tag span {
+	background: var(--orange);
+	font-weight: 650;
+}
+#signs .tag span::after {
+	border-top-color: var(--orange);
+}
+[data-place='town'] .tag,
+[data-place='library'] .tag,
+[data-place='workshop'] .sign,
+[data-place='library'] .sign {
+	opacity: 0;
+	visibility: hidden;
+}
+
+.live section {
+	position: fixed;
+	z-index: 2;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: min(27rem, 46vw);
+	padding: clamp(20px, 3vw, 36px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	translate: 100% 0;
+	visibility: hidden;
+	transition:
+		translate 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+		visibility 0.45s;
+}
+.live section.open {
+	translate: 0 0;
+	visibility: visible;
+	/* Visible at once, so the keyboard can move into it. */
+	transition: translate 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.live section:focus-visible {
+	outline: none;
+}
+.close {
+	display: inline-block;
+	margin: -9px 0 6px;
+	font-weight: 650;
+}
+section h2 + p {
+	margin-top: 8px;
+}
+
+.live #dice {
+	position: fixed;
+	bottom: max(16px, env(safe-area-inset-bottom, 0px));
+	left: clamp(16px, 3vw, 36px);
+	display: block;
+	min-height: 46px;
+	padding: 8px 18px;
+	border: 0;
+	border-radius: 10px;
+	background: var(--ink);
+	color: var(--paper);
+	font: inherit;
+	font-weight: 650;
+	cursor: pointer;
+}
+.night #dice {
+	background: var(--paper);
+	color: var(--ink);
+}
+.live #mood {
+	position: fixed;
+	bottom: 26px;
+	left: clamp(172px, calc(3vw + 156px), 192px);
+	display: block;
+	font-weight: 650;
+}
+.night #mood {
+	color: #f3f0e4;
+}
+
+@media (max-width: 720px) {
+	.live header {
+		top: 0;
+		bottom: auto;
+	}
+	.live header p {
+		max-width: 20rem;
+	}
+	#signs span {
+		padding: 7px 12px 8px;
+	}
+	#signs strong {
+		font-size: 1.1rem;
+	}
+	.live section {
+		top: auto;
+		left: 0;
+		width: 100%;
+		height: 54dvh;
+		border-radius: 16px 16px 0 0;
+		translate: 0 100%;
+	}
+	[data-place='workshop'] #dice,
+	[data-place='library'] #dice,
+	[data-place='workshop'] #mood,
+	[data-place='library'] #mood {
+		display: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+	}
+}
