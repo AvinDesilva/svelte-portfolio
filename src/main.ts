@@ -7,7 +7,7 @@ const root = document.documentElement;
 const narrow = matchMedia('(max-width: 720px)');
 const sections = [...document.querySelectorAll<HTMLElement>('main section')];
 
-/** Reads the address: a building, or one of the projects inside it. */
+/** Reads the address: a room, or one of the projects inside it. */
 function whereTo(): { place: Place; item: HTMLElement | null } {
 	const target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 	const section = target?.closest<HTMLElement>('main section');
@@ -40,6 +40,9 @@ async function open() {
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
 				: { top: 16, right: 16, bottom: 8, left: 16 };
+		},
+		onRisen() {
+			root.classList.add('risen');
 		},
 		onPick(what) {
 			location.hash = what;

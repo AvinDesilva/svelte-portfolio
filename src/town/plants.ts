@@ -124,6 +124,95 @@ export function canopy(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 	clump(0, 2.6, 0, 0.36, ink.leafLight);
 }
 
+/**
+ * The biggest tree on an island, with a deck and a ladder in its trunk and one long bough
+ * that reaches from the trunk to `bough`, for monkeys to hang from.
+ */
+export function greatTree(
+	b: Batch,
+	x: number,
+	z: number,
+	bough: [number, number, number],
+	rand: Rand
+) {
+	let [px, pz] = [x, z];
+	let r = 0.5;
+	for (let i = 0; i < 5; i++) {
+		const nx = px + (rand() - 0.5) * 0.3;
+		const nz = pz + (rand() - 0.5) * 0.3;
+		b.rod(
+			[px, i * 1.05 - 0.05, pz],
+			[nx, i * 1.05 + 1.08, nz],
+			r,
+			i % 2 ? '#6b553c' : ink.bark,
+			9,
+			r * 0.86
+		);
+		[px, pz, r] = [nx, nz, r * 0.86];
+	}
+	for (let i = 0; i < 6; i++) {
+		const a = i * 1.05 + 0.3;
+		b.rod(
+			[x + Math.sin(a) * 0.3, 0.75, z + Math.cos(a) * 0.3],
+			[x + Math.sin(a) * 1.05, -0.05, z + Math.cos(a) * 1.05],
+			0.16,
+			ink.barkDark,
+			5,
+			0.09
+		);
+	}
+	const mid: [number, number, number] = [(x + bough[0]) / 2, bough[1] + 0.15, (z + bough[2]) / 2];
+	b.rod([x, bough[1] - 0.7, z], mid, 0.2, ink.bark, 7, 0.14);
+	b.rod(mid, bough, 0.14, ink.bark, 7, 0.09);
+	b.ball(0.42, ink.leaf, bough[0], bough[1] + 0.32, bough[2], 1, ink.leafDark);
+	for (const t of [0.45, 0.8])
+		vine(b, x + (bough[0] - x) * t, bough[1], z + (bough[2] - z) * t, 0.8 + rand() * 0.7);
+	const crown = (dx: number, y: number, dz: number, size: number, c: string) =>
+		b.ball(size, c, px + dx, y, pz + dz, 2, ink.leafDark);
+	for (let i = 0; i < 8; i++) {
+		const a = i * 0.785;
+		const out = 1.35 + rand() * 0.25;
+		const y = 5.3 + (i % 2) * 0.35;
+		b.rod(
+			[px, 4.7, pz],
+			[px + Math.sin(a) * out, y, pz + Math.cos(a) * out],
+			0.12,
+			ink.bark,
+			5,
+			0.06
+		);
+		crown(
+			Math.sin(a) * out,
+			y,
+			Math.cos(a) * out,
+			0.78 + rand() * 0.16,
+			i % 2 ? ink.leaf : '#0b8f74'
+		);
+		if (i % 2)
+			vine(
+				b,
+				px + Math.sin(a) * (out + 0.4),
+				y - 0.4,
+				pz + Math.cos(a) * (out + 0.4),
+				0.7 + rand()
+			);
+	}
+	for (let i = 0; i < 4; i++) {
+		const a = i * 1.57 + 0.4;
+		crown(Math.sin(a) * 0.7, 6.15, Math.cos(a) * 0.7, 0.74, ink.leafLight);
+	}
+	crown(0, 6.6, 0, 0.7, ink.leafLight);
+	// Deck, railing and ladder
+	b.cyl(1.15, 1.15, 0.1, ink.woodTop, x, 2.6, z, 10);
+	b.cyl(1.2, 1.2, 0.05, ink.woodDark, x, 2.56, z, 10);
+	for (let i = 0; i < 8; i++) {
+		const a = i * 0.785 + 0.39;
+		b.cyl(0.035, 0.035, 0.5, ink.bamboo, x + Math.sin(a) * 1.08, 2.7, z + Math.cos(a) * 1.08, 6);
+	}
+	for (const s of [-0.17, 0.17]) b.box(0.05, 2.7, 0.05, ink.bamboo, x + s, 0, z + 1.2);
+	for (let i = 0; i < 8; i++) b.box(0.36, 0.045, 0.05, ink.sandLight, x, 0.25 + i * 0.31, z + 1.2);
+}
+
 /** Vines hanging straight down, with a leaf every so often. */
 export function vine(b: Batch, x: number, y: number, z: number, length: number) {
 	b.box(0.025, length, 0.025, ink.leafDark, x, y - length, z);

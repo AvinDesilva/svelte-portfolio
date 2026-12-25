@@ -16,7 +16,7 @@ import {
 } from 'three';
 
 type Turn = [number, number, number];
-type Point = [number, number, number];
+export type Point = [number, number, number];
 
 const cache = new Map<string, BufferGeometry>();
 function shape(key: string, make: () => BufferGeometry) {
@@ -35,7 +35,7 @@ const unit = new BoxGeometry(1, 1, 1).toNonIndexed();
 
 /**
  * Collects many small shapes and turns them into one mesh with a colour per corner,
- * so a whole building costs the graphics card a single draw.
+ * so a whole room costs the graphics card a single draw.
  */
 export class Batch {
 	private pos: number[] = [];
@@ -47,10 +47,12 @@ export class Batch {
 		this.base.makeTranslation(x, y, z);
 	}
 
-	/** Runs `make` with everything it adds moved to a spot and turned, such as one piece of furniture. */
-	at(x: number, y: number, z: number, ry: number, make: () => void) {
+	/** Runs `make` with everything it adds moved to a spot, turned and scaled, such as one piece of furniture. */
+	at(x: number, y: number, z: number, ry: number, make: () => void, size = 1) {
 		const before = this.base.clone();
-		this.base.multiply(new Matrix4().makeRotationY(ry).setPosition(x, y, z));
+		this.base
+			.multiply(new Matrix4().makeRotationY(ry).setPosition(x, y, z))
+			.scale(new Vector3(size, size, size));
 		make();
 		this.base = before;
 		return this;
@@ -157,6 +159,19 @@ export class Batch {
 			() => new TorusGeometry(r, thick, 5, 10, Math.min(arc, Math.PI * 2))
 		);
 		return this.add(g, color, x, y, z, turn);
+	}
+
+	/** A straight pole or rope from one point to another. */
+	rod(from: Point, to: Point, thick: number, color: string, sides = 5, end = thick) {
+		const a = new Vector3(...from);
+		const way = new Vector3(...to).sub(a);
+		const long = way.length();
+		const turn = new Euler().setFromQuaternion(
+			new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way.clone().normalize())
+		);
+		const g = shape(`c${end},${thick},${sides}`, () => new CylinderGeometry(end, thick, 1, sides));
+		a.addScaledVector(way, 0.5);
+		return this.add(g, color, a.x, a.y, a.z, [turn.x, turn.y, turn.z], new Vector3(1, long, 1));
 	}
 
 	build(material: Material, shadows = true) {

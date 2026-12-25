@@ -144,7 +144,7 @@ article h3 {
 	clip-path: none;
 }
 
-/* Touches here turn the island, so the browser must not scroll, zoom or select. */
+/* Touches here turn the islands, so the browser must not scroll, zoom or select. */
 .live #stage {
 	position: fixed;
 	inset: 0;
@@ -211,6 +211,8 @@ article h3 {
 #stage .tag span::after {
 	border-top-color: var(--orange);
 }
+/* Signs wait until everything has risen. */
+.live:not(.risen) #stage a,
 [data-place='town'] .tag,
 [data-place='library'] .tag,
 [data-place='workshop'] .sign,

@@ -24,26 +24,37 @@ import {
 	WebGLRenderer,
 	type Material
 } from 'three';
-import { FLOOR, type Rooms } from './building';
 import { Batch, ink } from './kit';
-import { LIBRARY, SEA, WORKSHOP, edge, land, river, swirls, walk, walkHeight } from './land';
+import {
+	DIP,
+	LIBRARY,
+	WORKSHOP,
+	bridges,
+	deck,
+	libraryIsland,
+	loads,
+	rim,
+	river,
+	ropeBridge,
+	strays,
+	swingFrom,
+	workshopIsland
+} from './land';
 import { library } from './library';
 import { Crowd } from './people';
+import { FLOOR } from './platform';
 import { createRider } from './rider';
+import { CLOUDS, balloon, clouds } from './sky';
+import { createWalkers } from './walkers';
 import { benches, workshop } from './workshop';
-
-export interface Materials {
-	solid: MeshLambertMaterial;
-	glass: MeshLambertMaterial;
-}
 
 export type Place = 'town' | 'workshop' | 'library';
 
 interface Mood {
 	name: string;
-	/** The water and the page behind everything. */
+	/** The air and the page behind everything. */
 	sky: string;
-	/** How far the island's blues are turned around the colour wheel, in degrees. */
+	/** How far the blues of islands and clouds are turned around the colour wheel, in degrees. */
 	hue: number;
 	sun: string;
 	sunPower: number;
@@ -108,11 +119,11 @@ export const moods: Mood[] = [
 
 /** What the camera fits on screen: a point to centre on, and how much width and height to show. */
 const views: Record<Place | 'tall', { at: Vector3; w: number; h: number; turn: number }> = {
-	town: { at: new Vector3(0, -0.4, 0), w: 35, h: 26, turn: 0 },
-	// On a phone the island is turned, so the buildings stack instead of sitting side by side.
-	tall: { at: new Vector3(0, -0.2, 0), w: 23, h: 28, turn: 0.55 },
-	workshop: { at: WORKSHOP.clone().setY(1.5), w: 13.6, h: 11.2, turn: 0 },
-	library: { at: LIBRARY.clone().setY(1.6), w: 13.6, h: 11.4, turn: 0 }
+	town: { at: new Vector3(0, -0.3, 0), w: 37, h: 26.5, turn: 0 },
+	// On a phone the islands are turned, so they stack instead of floating side by side.
+	tall: { at: new Vector3(0, -0.6, 0), w: 21, h: 34, turn: 0.7 },
+	workshop: { at: WORKSHOP.clone().setY(0.9), w: 13.6, h: 11, turn: 0 },
+	library: { at: LIBRARY.clone().setY(0.9), w: 13.6, h: 11, turn: 0 }
 };
 
 export interface Options {
@@ -126,10 +137,19 @@ export interface Options {
 	calm: boolean;
 	onPick: (what: 'workshop' | 'library') => void;
 	onHover: (what: string | null) => void;
+	/** Called once, when everything has risen into place. */
+	onRisen: () => void;
 }
 
 const TILT = Math.atan(Math.SQRT1_2);
+/** Seconds until everything stands in its place after the page opens. */
+const RISEN = 4;
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
+/** From 0 to 1, going a little too far before it settles. */
+const settle = (t: number, over = 1.1) => {
+	const k = clamp(t, 0, 1) - 1;
+	return 1 + (over + 1) * k ** 3 + over * k ** 2;
+};
 
 export function createTown(o: Options) {
 	const renderer = new WebGLRenderer({
@@ -147,14 +167,49 @@ export function createTown(o: Options) {
 	const sky = new Color(moods[0].sky);
 	scene.background = sky;
 
-	// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
 	const hue = { value: 0 };
-	const recolour = <T extends Material>(material: T) => {
+	const grown = { value: 0 };
+	const cloudSky = { value: sky };
+	const spot = (v: Vector3) => `vec2(${v.x.toFixed(2)}, ${v.z.toFixed(2)})`;
+	/** Small additions to three's own materials. */
+	const dress = <T extends Material>(
+		material: T,
+		look: { hue?: boolean; grow?: boolean; bridge?: boolean; cloud?: boolean }
+	) => {
+		material.customProgramCacheKey = () => JSON.stringify(look);
 		material.onBeforeCompile = (shader) => {
-			shader.uniforms.hue = hue;
-			shader.fragmentShader = shader.fragmentShader
-				.replace('#include <common>', '#include <common>\nuniform float hue;')
+			Object.assign(shader.uniforms, { hue, grown, loads: { value: loads }, cloudSky });
+			let vertex = '';
+			// Whatever stands on the ground comes up out of it, from the middle of each island outwards.
+			if (look.grow)
+				vertex += `
+				if (transformed.y > 0.06) {
+					float late = min(distance(position.xz, ${spot(WORKSHOP)}), distance(position.xz, ${spot(LIBRARY)}));
+					float k = clamp((grown - late * 0.1) / 0.9, 0.0, 1.0) - 1.0;
+					transformed.y = max(-0.3, transformed.y + (2.0 * k * k * k + k * k) * 7.0);
+				}`;
+			if (look.bridge)
+				vertex += `
+				float weight = 0.0;
+				for (int i = 0; i < ${loads.length}; i++) {
+					vec2 away = position.xz - loads[i].xz;
+					weight += exp(-dot(away, away) / 1.6);
+				}
+				transformed.y -= min(weight, 1.6) * ${DIP.toFixed(2)} * max(0.0, 1.0 - position.x * position.x / 16.0);`;
+			if (look.cloud) vertex += `\nheight = (instanceMatrix * vec4(position, 1.0)).y;`;
+			shader.vertexShader = shader.vertexShader
 				.replace(
+					'#include <common>',
+					`#include <common>\nuniform float grown;\nuniform vec3 loads[${loads.length}];\n${look.cloud ? 'varying float height;' : ''}`
+				)
+				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <common>',
+				`#include <common>\nuniform float hue;\nuniform vec3 cloudSky;\n${look.cloud ? 'varying float height;' : ''}`
+			);
+			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
+			if (look.hue)
+				shader.fragmentShader = shader.fragmentShader.replace(
 					'#include <color_fragment>',
 					`#include <color_fragment>
 					{
@@ -164,76 +219,68 @@ export function createTown(o: Options) {
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
 				);
+			// Clouds fade into the dark towards their foot.
+			if (look.cloud)
+				shader.fragmentShader = shader.fragmentShader.replace(
+					'#include <opaque_fragment>',
+					`outgoingLight = mix(cloudSky, outgoingLight, smoothstep(${(CLOUDS - 5.5).toFixed(1)}, ${(CLOUDS + 1.5).toFixed(1)}, height) * 0.8);
+					#include <opaque_fragment>`
+				);
 		};
 		return material;
 	};
-	const solid = new MeshLambertMaterial({ vertexColors: true });
-	const terrain = recolour(new MeshLambertMaterial({ vertexColors: true }));
-	const glass = new MeshLambertMaterial({
-		vertexColors: true,
-		transparent: true,
-		opacity: 0.1,
-		depthWrite: false
-	});
+	const lit = () => new MeshLambertMaterial({ vertexColors: true });
+	const bright = () => new MeshBasicMaterial({ vertexColors: true });
+	const solid = lit();
+	const terrain = dress(lit(), { hue: true, grow: true });
+	const built = dress(lit(), { grow: true });
+	const glowing = dress(bright(), { grow: true });
+	const loose = dress(lit(), { hue: true });
+	const water = dress(bright(), { hue: true });
+	const planks = dress(lit(), { bridge: true });
 	const fur = new MeshLambertMaterial();
-	const glowing = new MeshBasicMaterial({ vertexColors: true });
-	const sea = recolour(new MeshBasicMaterial({ vertexColors: true }));
-	const deepColor = new MeshBasicMaterial();
-	const m: Materials = { solid, glass };
 
 	const crowd = new Crowd();
-	const still: Object3D[] = [];
-	{
-		const ground = new Batch();
-		const deep = new Batch();
-		const foam = new Batch();
-		const glow = new Batch();
-		land(ground, deep, foam, glow);
-		still.push(ground.build(terrain), deep.build(deepColor, false), glow.build(glowing, false));
-		const surf = foam.build(sea, false);
-		surf.name = 'surf';
-		scene.add(surf);
-	}
-	const surf = scene.getObjectByName('surf')!;
-	const strokes = new Batch();
-	swirls(strokes);
-	const swirl = strokes.build(sea, false);
-	scene.add(swirl);
-
-	const build = (c: Vector3, make: typeof workshop) => {
-		const batch = () => new Batch(c.x, 0, c.z);
-		const rooms: Rooms = {
-			b: batch(),
-			glass: batch(),
-			glow: batch(),
-			back: batch(),
-			left: batch()
-		};
-		const made = make(rooms, crowd, m);
-		still.push(
-			rooms.b.build(solid),
-			rooms.glow.build(glowing, false),
-			rooms.glass.build(glass, false)
-		);
-		const back = rooms.back.build(solid);
-		const left = rooms.left.build(solid);
-		still.push(back, left);
-		scene.add(...made.objects);
-		return { ...made, walls: [back, left] };
+	/** Each part rises by itself: when it starts, and how long it takes. */
+	const risers: { group: Group; from: number; long: number }[] = [];
+	const riser = (from: number, long: number) => {
+		const group = new Group();
+		scene.add(group);
+		risers.push({ group, from, long });
+		return group;
 	};
-	const shop = build(WORKSHOP, workshop);
-	const books = build(LIBRARY, library);
-	scene.add(...still);
-	const walls = [...shop.walls, ...books.walls].map((mesh, i) => ({
-		mesh,
-		side: i % 2 ? 'left' : 'back',
-		up: 1
-	}));
+	const cloudBank = clouds(dress(new MeshLambertMaterial(), { hue: true, cloud: true }));
+	riser(0, 1.5).add(cloudBank);
 
-	// Someone is always carrying an idea across from one half of the mind to the other.
-	const courier = crowd.monkey({ fur: '#8c5230', top: ink.gold });
-	const idea = courier.hang('ball', courier.body, '#ffe9a0', [0.2, 0.2, 0.2], [0, 0.3, 0.46]);
-	const plank = courier.hang('box', courier.body, ink.woodLight, [1.3, 0.09, 0.2], [0, 0.26, 0.4]);
+	const island = (
+		c: Vector3,
+		from: number,
+		land: typeof libraryIsland,
+		furnish: typeof workshop
+	) => {
+		const batch = () => new Batch(c.x, 0, c.z);
+		const [ground, room, glow, fall] = [batch(), batch(), batch(), batch()];
+		land(ground, glow, fall);
+		const made = furnish({ b: room, glow }, crowd);
+		const group = riser(from, 1.9);
+		group.add(ground.build(terrain), room.build(built), glow.build(glowing, false));
+		if (c === LIBRARY) group.add(fall.build(water, false));
+		return { ...made, group };
+	};
+	const shop = island(WORKSHOP, 0.1, workshopIsland, workshop);
+	const books = island(LIBRARY, 0.4, libraryIsland, library);
+	bridges.forEach((bridge, i) => {
+		const b = new Batch();
+		ropeBridge(b, bridge);
+		riser(1.1 + i * 0.25, 1.7).add(b.build(planks));
+	});
+	{
+		const b = new Batch();
+		strays(b);
+		riser(0.7, 2.2).add(b.build(loose, false));
+	}
+
+	const walk = createWalkers(crowd);
 	const gardener = crowd.monkey({
 		fur: '#5e3d2a',
 		bib: '#3b8f96',
@@ -241,14 +288,14 @@ export function createTown(o: Options) {
 		cap: ink.bamboo,
 		hard: true
 	});
-	gardener.place(7.75, 0, 6.6, 0.9);
+	gardener.place(LIBRARY.x - 2.5, 0, LIBRARY.z + 6.4, 1.4);
 	gardener.hang('box', gardener.hands[1], ink.steelLight, [0.2, 0.22, 0.32], [0, -0.1, 0.1]);
-	const outside = crowd.monkey({ fur: '#c07a3a', face: '#f0cfa8', mane: ink.orange });
-	outside.place(-2.6, 0, 7.3, 0.7).squat();
+	const outside = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
+	outside.place(WORKSHOP.x - 0.8, 0, WORKSHOP.z + 6.5, 0.7).squat();
 	outside.book(ink.navy);
-	// Top of the A
+	// On the deck in the big tree
 	const lookout = crowd.monkey({ fur: '#4a3226' });
-	lookout.place(-5, 5.44, -5.55, 0.7).sit(0.1);
+	lookout.place(WORKSHOP.x + deck.x, deck.y, WORKSHOP.z + deck.z, 0.7).sit(0.1);
 	lookout.hang(
 		'banana',
 		lookout.hands[1],
@@ -257,15 +304,15 @@ export function createTown(o: Options) {
 		[0, 0, 0.08],
 		[0, 1.57, 0]
 	);
-	// Swinging on a vine from the A
+	// Swinging on a vine from the tree's longest bough
 	const swing = new Object3D();
-	swing.position.set(-6.15, 4.1, -5.15);
+	swing.position.copy(swingFrom).add(WORKSHOP);
 	crowd.scene.add(swing);
 	const swinger = crowd.monkey({ fur: '#a2673a' });
 	swing.add(swinger.root);
 	swinger.root.position.set(0, -2.35, 0);
 	swinger.hang('limb', swinger.body, ink.leaf, [0.04, 1.9, 0.04], [0.24, 2.6, 0]);
-	// Out at sea in a dugout canoe
+	// Paddling through the sky in a canoe under a balloon
 	const canoe = new Object3D();
 	crowd.scene.add(canoe);
 	const paddler = crowd.monkey({ fur: '#7a4a2c', top: ink.red, cap: ink.gold });
@@ -278,7 +325,9 @@ export function createTown(o: Options) {
 	paddler.hang('limb', paddler.hands[1], ink.woodLight, [0.05, 0.9, 0.05], [0, 0.35, 0]);
 	paddler.hang('box', paddler.hands[1], ink.woodLight, [0.16, 0.34, 0.04], [0, -0.75, 0]);
 	paddler.hang('banana', canoe, ink.gold, [0.13, 0.13, 0.13], [0, 0.4, 0.75], [1.4, 0, 0]);
-	scene.add(crowd.build(fur));
+	const envelope = balloon(new Batch()).build(solid, false);
+	scene.add(envelope, crowd.build(fur));
+	const sizes = crowd.all.map((one) => one.root.scale.x);
 
 	// Light running down the river, and fireflies
 	const glints = new InstancedMesh(
@@ -295,8 +344,9 @@ export function createTown(o: Options) {
 	scene.add(glints, flies);
 	const nests = Array.from({ length: flies.count }, (_, i) => {
 		const a = i * 2.39996;
-		const r = (edge(a) - 1) * Math.sqrt((i + 0.5) / flies.count);
-		return new Vector3(Math.cos(a) * r, 0.9 + (i % 7) * 0.45, Math.sin(a) * r);
+		const c = i % 2 ? WORKSHOP : LIBRARY;
+		const r = (rim(a) - 0.6) * Math.sqrt((i + 0.5) / flies.count);
+		return new Vector3(c.x + Math.cos(a) * r, 0.9 + (i % 7) * 0.45, c.z + Math.sin(a) * r);
 	});
 
 	// Pools of lamplight: soft discs instead of costly lights
@@ -319,11 +369,13 @@ export function createTown(o: Options) {
 	})();
 	const pools = new Group();
 	for (const [x, z, r] of [
-		[WORKSHOP.x + 0.6, WORKSHOP.z - 1.7, 4],
-		[WORKSHOP.x + 0.6, WORKSHOP.z + 1.7, 4],
-		[LIBRARY.x - 2.4, LIBRARY.z + 0.2, 4],
-		[LIBRARY.x + 2.2, LIBRARY.z + 0.2, 4],
-		[LIBRARY.x + 4.3, LIBRARY.z - 2.9, 2.4]
+		[WORKSHOP.x + 4.9, WORKSHOP.z + 3.9, 4],
+		[WORKSHOP.x - 4.9, WORKSHOP.z + 3.9, 4],
+		[WORKSHOP.x + 0.2, WORKSHOP.z - 0.6, 7],
+		[LIBRARY.x + 4.9, LIBRARY.z + 3.9, 4],
+		[LIBRARY.x - 4.9, LIBRARY.z + 3.9, 4],
+		[LIBRARY.x + 0.3, LIBRARY.z - 0.4, 6.5],
+		[LIBRARY.x + 4.4, LIBRARY.z - 2.9, 2.6]
 	]) {
 		const p = new Mesh(new PlaneGeometry(r, r), halo);
 		p.rotation.x = -Math.PI / 2;
@@ -335,8 +387,8 @@ export function createTown(o: Options) {
 	// Invisible boxes that take the clicks
 	const targets = (
 		[
-			['workshop', WORKSHOP, 10.4, 3.6, 8.4],
-			['library', LIBRARY, 10.4, 4.4, 8.4]
+			['workshop', WORKSHOP, 10.6, 2, 8.6],
+			['library', LIBRARY, 10.6, 2, 8.6]
 		] as const
 	).map(([name, at, w, h, d]) => {
 		const t = new Batch(at.x, 0, at.z)
@@ -353,15 +405,15 @@ export function createTown(o: Options) {
 	sun.castShadow = true;
 	sun.shadow.mapSize.set(2048, 2048);
 	Object.assign(sun.shadow.camera, {
-		left: -22,
-		right: 22,
-		top: 22,
-		bottom: -22,
+		left: -23,
+		right: 23,
+		top: 18,
+		bottom: -18,
 		near: 1,
 		far: 60
 	});
 	sun.shadow.normalBias = 0.04;
-	// Nothing that casts a shadow ever moves, so shadows are drawn once and kept.
+	// Nothing that casts a shadow moves once it has risen, so shadows are drawn once and kept.
 	sun.shadow.autoUpdate = false;
 	sun.shadow.needsUpdate = true;
 	const lamps = [WORKSHOP, LIBRARY].map((c) => {
@@ -382,7 +434,8 @@ export function createTown(o: Options) {
 	let place: Place = 'town';
 	let hovered: string | null = null;
 	let mood = 0;
-	const open = { workshop: 0, library: 0 };
+	/** Seconds since things began to rise. */
+	let rise = RISEN;
 	const labels: { el: HTMLElement; at: Vector3 }[] = [];
 	let width = 1;
 	let height = 1;
@@ -436,19 +489,7 @@ export function createTown(o: Options) {
 		shop.animate(t);
 		books.animate(t);
 
-		const trip = (t / 26) % 2;
-		const back = trip > 1;
-		const k = clamp(((trip % 1) - 0.06) / 0.88, 0, 1);
-		const along = back ? 1 - k : k;
-		const p = walk.getPointAt(along);
-		const dir = walk.getTangentAt(along);
-		const moving = k > 0 && k < 1;
-		courier.place(p.x, walkHeight(p.x), p.z, Math.atan2(dir.x, dir.z) + (back ? Math.PI : 0));
-		courier.stride(moving ? t * 6 : 0, moving ? 0.6 : 0);
-		courier.reach(0, -0.95, -0.5, 0.15);
-		courier.reach(1, -0.95, -0.5, -0.15);
-		idea.scale.setScalar(back ? 0.0001 : 0.19 + Math.sin(t * 3) * 0.02);
-		plank.scale.set(back ? 1.3 : 0.0001, 0.09, 0.2);
+		walk(t);
 
 		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
 		gardener.reach(1, -0.9, -0.4);
@@ -467,30 +508,38 @@ export function createTown(o: Options) {
 		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.5 - 0.3;
 		swinger.knees[0].rotation.x = swinger.knees[1].rotation.x = 0.7;
 
-		const lap = 1.2 - t * 0.035;
-		const way = edge(lap) + 2.6;
-		const next = edge(lap - 0.02) + 2.6;
-		const cx = Math.cos(lap) * way;
-		const cz = Math.sin(lap) * way;
-		canoe.position.set(cx, SEA + 0.02 + Math.sin(t * 1.4) * 0.04, cz);
+		// A long way round both islands, bobbing on the air
+		const lap = 1.5 - t * 0.03;
+		canoe.position.set(
+			Math.cos(lap) * 19.5,
+			2 + Math.sin(t * 0.7) * 0.3 - (1 - settle((rise - 1.6) / 2, 0)) * 26,
+			Math.sin(lap) * 13.5
+		);
 		canoe.rotation.set(
 			0,
-			Math.atan2(Math.cos(lap - 0.02) * next - cx, Math.sin(lap - 0.02) * next - cz),
+			Math.atan2(Math.sin(lap) * 19.5, -Math.cos(lap) * 13.5),
 			Math.sin(t * 1.1) * 0.05
 		);
+		envelope.position.copy(canoe.position);
+		envelope.rotation.copy(canoe.rotation);
 		const pull = Math.sin(t * 2.2);
 		paddler.body.rotation.x = 0.12 + pull * 0.14;
 		paddler.reach(1, -0.9 + pull * 0.5, -0.5, 0.5);
 		paddler.reach(0, -1.1 + pull * 0.4, -0.5, 0.3);
 
+		const late = clamp(rise - 3, 0, 1);
 		for (let i = 0; i < glints.count; i++) {
 			const u = (i / glints.count + t * 0.022) % 1;
 			river.getPoint(u, scratch.v);
 			const d = river.getTangent(u);
-			scratch.v.x += Math.sin(i * 2.4) * 0.4;
+			scratch.v.x += LIBRARY.x + Math.sin(i * 2.4) * 0.3;
+			scratch.v.z += LIBRARY.z;
 			scratch.v.y = 0.046;
 			scratch.q.setFromAxisAngle(scratch.up, Math.atan2(d.x, d.z));
-			glints.setMatrixAt(i, scratch.mat.compose(scratch.v, scratch.q, scratch.size.setScalar(1)));
+			glints.setMatrixAt(
+				i,
+				scratch.mat.compose(scratch.v, scratch.q, scratch.size.setScalar(late))
+			);
 		}
 		glints.instanceMatrix.needsUpdate = true;
 		scratch.q.identity();
@@ -503,26 +552,37 @@ export function createTown(o: Options) {
 			const blink = Math.max(0, Math.sin(t * 1.3 + i * 2.1)) ** 0.6;
 			flies.setMatrixAt(
 				i,
-				scratch.mat.compose(scratch.v, scratch.q, scratch.size.setScalar(blink + 0.001))
+				scratch.mat.compose(scratch.v, scratch.q, scratch.size.setScalar(blink * late + 0.001))
 			);
 		});
 		flies.instanceMatrix.needsUpdate = true;
-		surf.position.y = Math.sin(t * 1.3) * 0.045;
-		swirl.rotation.y = Math.sin(t * 0.12) * 0.07;
+		cloudBank.rotation.y = t * 0.006;
+		cloudBank.position.y = Math.sin(t * 0.35) * 0.3;
+		crowd.all.forEach((one, i) =>
+			one.root.scale.setScalar(
+				sizes[i] * Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2))
+			)
+		);
 		crowd.update(t);
+	};
+
+	/** Brings everything up from below the clouds, piece by piece. */
+	const lift = () => {
+		for (const r of risers) r.group.position.y = (settle((rise - r.from) / r.long) - 1) * 24;
+		grown.value = rise - 1.2;
+		sun.shadow.intensity = clamp((rise - 3.2) / 0.6, 0, 1);
 	};
 
 	const paint = (blend: number) => {
 		const g = moods[mood];
 		sky.lerp(scratch.c.set(g.sky), blend);
-		deepColor.color.copy(sky).multiplyScalar(0.42);
 		sun.color.lerp(scratch.c.set(g.sun), blend);
 		fill.color.lerp(scratch.c.set(g.fill), blend);
 		sun.intensity += (g.sunPower - sun.intensity) * blend;
 		fill.intensity += (g.fillPower - fill.intensity) * blend;
 		hue.value += ((g.hue * Math.PI) / 180 - hue.value) * blend;
 		for (const l of lamps) l.intensity += (g.lamps - l.intensity) * blend;
-		halo.opacity = clamp(lamps[0].intensity / 24, 0, 1) * 0.6;
+		halo.opacity = clamp(lamps[0].intensity / 24, 0, 1) * 0.55 * clamp(rise - 2.8, 0, 1);
 	};
 
 	/** Moves everything `dt` seconds on and draws it. */
@@ -534,27 +594,18 @@ export function createTown(o: Options) {
 			glide *= Math.exp(-dt * 3.2);
 		}
 		const blend = snap ? 1 : 1 - Math.exp(-dt * 6);
-		// While a finger is down the island follows it exactly.
+		// While a finger is down the islands follow it exactly.
 		const held = snap || fingers.size > 0 || Math.abs(glide) > 0.02 ? 1 : blend;
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : fingers.size ? 1 : blend);
 		aim();
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
-		for (const name of ['workshop', 'library'] as const) {
-			const want = place === name ? 1 : hovered === name ? 0.8 : 0.5;
-			open[name] += (want - open[name]) * blend;
+		if (rise < RISEN) {
+			rise = Math.min(RISEN, rise + dt);
+			if (rise === RISEN) o.onRisen();
 		}
-		shop.roof(open.workshop);
-		books.roof(open.library);
-		// A tall wall sinks when it comes between you and the room.
-		const a = Math.PI / 4 + eye.turn;
-		for (const w of walls) {
-			const want = (w.side === 'back' ? Math.cos(a) : Math.sin(a)) > -0.12 ? 1 : 0;
-			w.up += (want - w.up) * blend;
-			w.mesh.scale.y = Math.max(0.02, w.up);
-			w.mesh.visible = w.up > 0.02;
-		}
+		lift();
 		animate(clock);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
@@ -674,7 +725,7 @@ export function createTown(o: Options) {
 		hand.zoom = zoom;
 		keepNear();
 	};
-	/** Stops the island from being pushed right off the screen. */
+	/** Stops the islands from being pushed right off the screen. */
 	const keepNear = () => {
 		hand.x = clamp(hand.x, -width * 0.6 * hand.zoom, width * 0.6 * hand.zoom);
 		hand.y = clamp(hand.y, -height * 0.5 * hand.zoom, height * 0.5 * hand.zoom);
@@ -708,7 +759,7 @@ export function createTown(o: Options) {
 		const dx = e.clientX - f.x;
 		const dy = e.clientY - f.y;
 		if (fingers.size === 1) {
-			// Dragging across the whole screen turns the island a little over halfway round.
+			// Dragging across the whole screen turns the islands a little over halfway round.
 			const by = (-dx / clamp(width, 320, 900)) * 3.6;
 			hand.turn += by;
 			hand.tilt = clamp(hand.tilt + dy * 0.003, -0.22, 0.55);
@@ -728,7 +779,7 @@ export function createTown(o: Options) {
 		f.y = e.clientY;
 		wake();
 	});
-	const lift = (e: PointerEvent) => {
+	const release = (e: PointerEvent) => {
 		if (!fingers.delete(e.pointerId)) return;
 		if (e.timeStamp - lastMove > 80 || o.calm) glide = 0;
 		if (e.type === 'pointerup' && !moved && e.target === o.canvas) {
@@ -737,8 +788,8 @@ export function createTown(o: Options) {
 		}
 		wake(2500);
 	};
-	o.stage.addEventListener('pointerup', lift);
-	o.stage.addEventListener('pointercancel', lift);
+	o.stage.addEventListener('pointerup', release);
+	o.stage.addEventListener('pointercancel', release);
 	o.stage.addEventListener('pointerleave', () => hover(null));
 	// Letting go over a sign after a drag must not open it.
 	o.stage.addEventListener(
@@ -763,7 +814,14 @@ export function createTown(o: Options) {
 	);
 	document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
 	new ResizeObserver(resize).observe(o.canvas);
+	// The first picture is of the finished place, which also draws the shadows. Nobody sees it.
 	resize();
+	if (o.calm) o.onRisen();
+	else {
+		rise = 0;
+		draw(0, true);
+		wake(RISEN * 1000 + 600);
+	}
 	start();
 
 	return {
@@ -783,7 +841,7 @@ export function createTown(o: Options) {
 			wake(2500);
 			return moods[mood];
 		},
-		/** Turns the island by hand, for the arrow keys. */
+		/** Turns the islands by hand, for the arrow keys. */
 		spin(by: number) {
 			hand.turn += by;
 			wake();
@@ -793,13 +851,14 @@ export function createTown(o: Options) {
 			wake();
 		},
 		signs: {
-			workshop: [WORKSHOP.x, 5.4, WORKSHOP.z] as [number, number, number],
-			library: [LIBRARY.x, 6.2, LIBRARY.z] as [number, number, number]
+			workshop: [WORKSHOP.x, 3.7, WORKSHOP.z] as [number, number, number],
+			library: [LIBRARY.x, 3.7, LIBRARY.z] as [number, number, number]
 		},
 		benches,
-		/** For tests and pictures: stops the loop and draws one exact moment, optionally turned. */
-		still(at: number, turn = 0) {
+		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */
+		still(at: number, turn = 0, risen = RISEN) {
 			stop();
+			rise = risen;
 			clock = at;
 			hand.turn = turn;
 			renderer.info.autoReset = false;

@@ -1,4 +1,4 @@
-import { Batch, ink, seeded } from './kit';
+import { Batch, ink, seeded, type Point } from './kit';
 
 const rand = seeded(77);
 const grains = [ink.grain, '#b56d40', '#9c5a36'];
@@ -300,4 +300,66 @@ export function crate(b: Batch, x: number, z: number, s = 0.6, y = 0.18, ry = 0)
 				b.box(0.04, s * 0.26, s, ink.wood, (e * s) / 2, 0.02 + i * s * 0.33, 0);
 			}
 	});
+}
+
+/** Two posts and a little plank roof, to hang things on outdoors. Hang them from z = 0.06 up. */
+export function stand(
+	b: Batch,
+	x: number,
+	z: number,
+	ry: number,
+	w: number,
+	h: number,
+	hung: () => void
+) {
+	b.at(x, 0.18, z, ry, () => {
+		for (const s of [-1, 1]) {
+			b.box(0.11, h, 0.11, ink.wood, (s * w) / 2, 0, 0);
+			b.box(0.16, 0.12, 0.6, ink.woodDark, (s * w) / 2, 0, 0);
+			b.rod([(s * w) / 2, 0.5, 0], [(s * w) / 2, 0.06, 0.26], 0.035, ink.woodDark);
+		}
+		b.box(w, 0.08, 0.08, ink.wood, 0, h - 0.16, 0);
+		for (const s of [-1, 1])
+			b.box(w + 0.5, 0.05, 0.42, s > 0 ? ink.woodTop : ink.woodDark, 0, h + 0.02, s * 0.17, [
+				s * 0.5,
+				0,
+				0
+			]);
+		b.box(w + 0.54, 0.06, 0.1, ink.woodDark, 0, h + 0.14, 0);
+		hung();
+	});
+}
+
+/** A bamboo pole with a lantern hanging from its arm, which points along `ry`. */
+export function lampPost(b: Batch, glow: Batch, x: number, z: number, ry: number, h = 2.9) {
+	const [dx, dz] = [Math.sin(ry), Math.cos(ry)];
+	b.cyl(0.05, 0.075, h, ink.bamboo, x, 0, z, 7);
+	for (const y of [0.8, 1.7]) b.cyl(0.075, 0.075, 0.05, ink.grain, x, y, z, 7);
+	b.rod(
+		[x - dx * 0.15, h - 0.12, z - dz * 0.15],
+		[x + dx * 0.7, h, z + dz * 0.7],
+		0.035,
+		ink.bamboo
+	);
+	b.rod([x, h - 0.55, z], [x + dx * 0.42, h - 0.06, z + dz * 0.42], 0.025, ink.grain);
+	lantern(b, glow, x + dx * 0.6, h, z + dz * 0.6, 0.22);
+}
+
+/** A slack rope between two poles, with small lights and flags on it. */
+export function garland(b: Batch, glow: Batch, from: Point, to: Point, sag: number, n: number) {
+	const at = (t: number): Point => [
+		from[0] + (to[0] - from[0]) * t,
+		from[1] + (to[1] - from[1]) * t - sag * 4 * t * (1 - t),
+		from[2] + (to[2] - from[2]) * t
+	];
+	const turn = Math.atan2(-(to[2] - from[2]), to[0] - from[0]);
+	const flags = [ink.red, ink.gold, '#3b8f96', ink.orange, ink.leafLight];
+	for (let i = 0; i < n; i++) {
+		b.rod(at(i / n), at((i + 1) / n), 0.014, ink.sandLight, 4);
+		const [x, y, z] = at((i + 0.5) / n);
+		if (i % 2) {
+			b.box(0.012, 0.08, 0.012, ink.dark, x, y - 0.08, z);
+			glow.ball(0.075, '#ffd98a', x, y - 0.14, z, 1);
+		} else b.cyl(0.13, 0.005, 0.26, flags[(i / 2) % 5], x, y - 0.27, z, 3, [0, turn, 0]);
+	}
 }

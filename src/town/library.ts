@@ -1,8 +1,7 @@
-import { FLOOR, HALF_D, HALF_W, WALL, hingedRoof, shell, type Rooms } from './building';
-import { bench, crate, frame, lantern, portrait, slab, tools } from './furniture';
-import type { Materials } from './index';
-import { Batch, ink, seeded } from './kit';
-import { LIBRARY } from './land';
+import { FLOOR, HALF_D, HALF_W, platform, type Room } from './platform';
+import { bench, crate, frame, garland, lampPost, portrait, slab, stand, tools } from './furniture';
+import { ink, seeded } from './kit';
+import { LIBRARY, perch } from './land';
 import type { Crowd } from './people';
 import { potted, vine } from './plants';
 
@@ -19,38 +18,44 @@ const covers = [
 	'#4a6fa0'
 ];
 
-export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
-	const { b, glow, back, left } = rooms;
-	shell(rooms, {
+export function library(room: Room, crowd: Crowd) {
+	const { b, glow } = room;
+	platform(room, {
 		floor: ['#9c6540', '#8d5836', '#a87049', '#94603c'],
 		trim: ink.leaf,
-		door: ['z', -3]
+		gaps: [
+			['west', 0],
+			['south', -3],
+			['east', -0.5]
+		]
 	});
 	const rand = seeded(5);
-	const wz = -HALF_D + 0.1;
-	const wx = -HALF_W + 0.1;
+	const wz = -HALF_D + 0.2;
+	const wx = -HALF_W + 0.2;
 	const quarter = Math.PI / 2;
 	const cover = () => covers[Math.floor(rand() * covers.length)];
 
-	/** A bookcase that stands against a wall and faces +z before it is turned. */
-	const bookcase = (into: Batch, x: number, z: number, ry: number, w: number) =>
-		into.at(x, FLOOR, z, ry, () => {
-			into.box(w, 2.8, 0.05, ink.woodDeep, 0, 0, 0.03);
+	/** A bookcase with its own small roof against the rain. It faces +z before it is turned. */
+	const bookcase = (x: number, z: number, ry: number, w: number) =>
+		b.at(x, FLOOR, z, ry, () => {
+			b.box(w, 2.26, 0.05, ink.woodDeep, 0, 0, 0.03);
 			for (const s of [-1, 1]) {
-				into.box(0.09, 2.8, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
-				into.box(0.05, 2.5, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
+				b.box(0.09, 2.26, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
+				b.box(0.05, 1.96, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
 			}
-			into.box(w + 0.2, 0.12, 0.54, ink.woodTop, 0, 2.8, 0.25);
-			into.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
-			for (let r = 0; r < 5; r++) {
+			b.box(w + 0.2, 0.1, 0.54, ink.woodTop, 0, 2.26, 0.25);
+			b.box(w + 0.24, 0.05, 0.74, ink.leaf, 0, 2.42, 0.27, [0.16, 0, 0]);
+			b.box(w + 0.24, 0.07, 0.07, ink.leafDark, 0, 2.31, 0.62);
+			b.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
+			for (let r = 0; r < 4; r++) {
 				const y = 0.12 + r * 0.54;
-				into.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
+				b.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
 				let a = -w / 2 + 0.1;
 				while (a < w / 2 - 0.12) {
 					const k = rand();
 					if (k < 0.05) {
 						// Something other than a book: a skull-white bust, a pot or a small globe
-						into.ball(
+						b.ball(
 							0.1,
 							['#e2d3ae', '#3b8f96', ink.gold][Math.floor(rand() * 3)],
 							a + 0.12,
@@ -58,11 +63,11 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 							0.25,
 							1
 						);
-						into.cyl(0.04, 0.08, 0.07, ink.woodDark, a + 0.12, y + 0.05, 0.25, 7);
+						b.cyl(0.04, 0.08, 0.07, ink.woodDark, a + 0.12, y + 0.05, 0.25, 7);
 						a += 0.27;
 					} else if (k < 0.12) {
 						for (let i = 0; i < 4; i++)
-							into.box(0.3, 0.055, 0.22, cover(), a + 0.17, y + 0.05 + i * 0.057, 0.25, [
+							b.box(0.3, 0.055, 0.22, cover(), a + 0.17, y + 0.05 + i * 0.057, 0.25, [
 								0,
 								rand() * 0.3 - 0.15,
 								0
@@ -71,13 +76,13 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 					} else {
 						const t = 0.055 + rand() * 0.06;
 						const h = 0.27 + rand() * 0.16;
-						into.box(t - 0.008, h, 0.27, cover(), a + t / 2, y + 0.05, 0.24 + rand() * 0.03, [
+						b.box(t - 0.008, h, 0.27, cover(), a + t / 2, y + 0.05, 0.24 + rand() * 0.03, [
 							0,
 							0,
 							k > 0.95 ? -0.16 : 0
 						]);
 						if (k > 0.55)
-							into.box(
+							b.box(
 								t - 0.004,
 								0.025,
 								0.272,
@@ -91,33 +96,37 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 				}
 			}
 		});
-	bookcase(back, -3.55, wz, 0, 2.3);
-	bookcase(back, -1.1, wz, 0, 2.3);
-	bookcase(back, 1.35, wz, 0, 2.3);
-	bookcase(left, wx, -1.7, quarter, 2.9);
-	bookcase(left, wx, 1.75, quarter, 2.9);
-	for (const x of [-3.6, -0.6]) potted(back, x, FLOOR + 2.92, wz + 0.28, 0.6, ink.steelLight);
-	for (let i = 0; i < 6; i++)
-		back.box(0.3, 0.07, 0.24, cover(), 1.6, FLOOR + 2.92 + i * 0.07, wz + 0.28, [0, i * 0.3, 0]);
-	vine(back, -4.4, FLOOR + 2.95, wz + 0.56, 0.9);
-	vine(back, 0.25, FLOOR + 2.95, wz + 0.56, 1.3);
-	vine(left, wx + 0.56, FLOOR + 2.95, 3.1, 1.2);
+	bookcase(-3.55, wz, 0, 2.3);
+	bookcase(-1.1, wz, 0, 2.3);
+	bookcase(1.35, wz, 0, 2.3);
+	bookcase(wx, -2.3, quarter, 2.4);
+	bookcase(wx, 2.3, quarter, 2.4);
+	vine(b, -4.5, FLOOR + 2.4, wz + 0.68, 0.9);
+	vine(b, 0.12, FLOOR + 2.4, wz + 0.68, 1.3);
+	vine(b, wx + 0.68, FLOOR + 2.4, 3.3, 1.2);
 
-	// Reading nook on the back wall: round window, portraits
-	back.cyl(0.66, 0.66, 0.08, ink.woodTop, 3.75, 2.15, wz + 0.02, 24, [quarter, 0, 0]);
-	glow.cyl(0.55, 0.55, 0.1, '#1f7f9c', 3.75, 2.14, wz + 0.03, 24, [quarter, 0, 0]);
-	back.box(1.1, 0.05, 0.12, ink.woodTop, 3.75, 2.165, wz + 0.05);
-	back.box(0.05, 1.1, 0.12, ink.woodTop, 3.75, 1.64, wz + 0.05);
-	frame(back, 2.85, 1.35, wz, 0, 0.45, 0.6, '#d9c08a', () =>
-		back.at(0, 0.05, 0, 0, () => portrait(back, '#8c5230', ink.leaf))
-	);
+	// A notice board behind the reading corner
+	stand(b, 3.75, wz, 0, 1.7, 2.3, () => {
+		b.box(1.6, 1.05, 0.05, '#b98a55', 0, 0.95, 0.04);
+		frame(b, -0.45, 1.9, 0.05, 0, 0.5, 0.66, '#d9c08a', () =>
+			b.at(0, 0.05, 0, 0, () => portrait(b, '#8c5230', ink.leaf))
+		);
+		for (const [x, y, c, r] of [
+			[0.05, 1.5, ink.paper, 0.1],
+			[0.42, 1.55, '#f3d98b', -0.12],
+			[0.15, 1.1, '#a9dbe0', -0.06],
+			[0.55, 1.08, ink.paper, 0.14]
+		] as const) {
+			b.box(0.27, 0.32, 0.015, c, x, y, 0.075, [0, 0, r]);
+			b.ball(0.025, ink.red, x, y + 0.29, 0.09, 0);
+		}
+	});
 
-	// Ladder on a rail
-	back.box(7.4, 0.05, 0.05, ink.gold, -1.1, FLOOR + 2.55, wz + 0.56);
+	// Ladder
 	for (const s of [-1, 1])
-		back.box(0.07, 2.75, 0.07, ink.bamboo, -0.9 + s * 0.24, FLOOR, -3.1, [-0.13, 0, 0]);
-	for (let i = 0; i < 8; i++)
-		back.box(0.46, 0.05, 0.07, ink.woodTop, -0.9, FLOOR + 0.25 + i * 0.32, -2.95 - i * 0.043);
+		b.box(0.07, 2.45, 0.07, ink.bamboo, -0.9 + s * 0.24, FLOOR, -2.95, [-0.13, 0, 0]);
+	for (let i = 0; i < 7; i++)
+		b.box(0.46, 0.05, 0.07, ink.woodTop, -0.9, FLOOR + 0.25 + i * 0.32, -2.82 - i * 0.043);
 
 	// Rug and the long study table
 	b.box(4.7, 0.02, 2.9, '#7c2f3a', 0.3, FLOOR, -0.4);
@@ -220,12 +229,12 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 			0.55,
 			0.06,
 			ink.woodDark,
-			4.15 + Math.sin(i * 2.1) * 0.22,
+			4.4 + Math.sin(i * 2.1) * 0.22,
 			FLOOR,
-			0.5 + Math.cos(i * 2.1) * 0.22
+			1.05 + Math.cos(i * 2.1) * 0.22
 		);
-	b.ring(0.42, 0.035, ink.gold, 4.15, FLOOR + 0.72, 0.5, [quarter, 0, 0]);
-	b.ball(0.36, '#2f8fb0', 4.15, FLOOR + 0.76, 0.5, 3);
+	b.ring(0.42, 0.035, ink.gold, 4.4, FLOOR + 0.72, 1.05, [quarter, 0, 0]);
+	b.ball(0.36, '#2f8fb0', 4.4, FLOOR + 0.76, 1.05, 3);
 	for (const [a, e, s] of [
 		[0.4, 0.4, 0.17],
 		[1.6, 0.1, 0.2],
@@ -237,9 +246,9 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 		b.ball(
 			s,
 			ink.lime,
-			4.15 + Math.sin(a) * Math.cos(e) * 0.25,
+			4.4 + Math.sin(a) * Math.cos(e) * 0.25,
 			FLOOR + 0.76 + Math.sin(e) * 0.25,
-			0.5 + Math.cos(a) * Math.cos(e) * 0.25,
+			1.05 + Math.cos(a) * Math.cos(e) * 0.25,
 			1
 		);
 
@@ -316,11 +325,11 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 		);
 
 	// Cushions and piles for the floor readers, scrolls, crates of new books
-	b.cyl(0.36, 0.38, 0.14, '#2c7da3', 2.1, FLOOR, 1.55, 14);
-	b.cyl(0.33, 0.35, 0.12, ink.gold, 3, FLOOR, 1.6, 14);
-	pile(2.55, FLOOR, 1.1, 7);
-	pile(2.95, FLOOR, 2.35, 5);
-	pile(-3.9, FLOOR, 0.05, 9);
+	b.cyl(0.36, 0.38, 0.14, '#2c7da3', 2.4, FLOOR, 2.05, 14);
+	b.cyl(0.33, 0.35, 0.12, ink.gold, 3.3, FLOOR, 2.1, 14);
+	pile(2.85, FLOOR, 1.5, 6);
+	pile(3.0, FLOOR, 2.85, 5);
+	pile(-3.85, FLOOR, 1.15, 9);
 	pile(-4.0, FLOOR, 3.55, 6);
 	pile(-2.55, FLOOR, -2.75, 8);
 	crate(b, -1.95, 3.45, 0.55);
@@ -338,29 +347,22 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 			6,
 			[Math.cos(i) * 0.15, 0, -Math.sin(i) * 0.15]
 		);
-	potted(b, -3.95, FLOOR, 0.7, 1.15);
+	potted(b, -3.95, FLOOR, -1.05, 1.0);
 
-	b.box(HALF_W * 2, 0.13, 0.13, ink.woodTop, 0, WALL + FLOOR, 0.2);
-	for (const x of [-2.4, 2.2]) lantern(b, glow, x, WALL + FLOOR, 0.2, 0.4);
-
-	// Porch
-	b.box(2.2, 0.1, 0.8, ink.stone, -3, 0, 4.5);
-	b.box(2.5, 0.05, 1.1, ink.stoneDark, -3, 0, 4.6);
-	for (const s of [-1, 1]) {
-		b.cyl(0.13, 0.17, WALL + 0.1, ink.woodTop, -3 + s * 0.95, 0.1, 4.35, 10);
-		b.box(0.42, 0.12, 0.42, ink.woodDark, -3 + s * 0.95, WALL + 0.16, 4.35);
-		lantern(b, glow, -3 + s * 0.62, WALL + 0.25, 4.5, 0.25);
-	}
-	b.box(2.4, 0.24, 0.5, ink.leaf, -3, WALL + 0.28, 4.3);
-	vine(b, -4.05, WALL + 0.3, 4.55, 1.5);
-	vine(b, -1.95, WALL + 0.3, 4.55, 1);
+	const [px, pz] = [HALF_W + 0.35, HALF_D + 0.35];
+	lampPost(b, glow, px, pz, Math.PI * 1.25);
+	lampPost(b, glow, -px, pz, 2.36, 3.3);
+	lampPost(b, glow, px, -pz, -0.79, 3.3);
+	b.cyl(0.05, 0.08, 3.4, ink.bamboo, -px, 0, -pz, 7);
+	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.4, 17);
+	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.4, 15);
 
 	const { x: X, z: Z } = LIBRARY;
 	const y = FLOOR;
 	const reader = crowd.monkey({ fur: '#4a3226', top: '#e2d3ae', glasses: true });
 	reader.place(X + rx, y, Z + rz + 0.05).sit(0.46);
 	const book = reader.book('#b8434a');
-	const student = crowd.monkey({ fur: '#c07a3a', face: '#f0cfa8', top: '#7d4a6b' });
+	const student = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
 	student.place(X - 0.45, y, Z - 1.27).sit(0.42);
 	student.hang(
 		'box',
@@ -372,7 +374,7 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 	);
 	const scholar = crowd.monkey({
 		fur: '#c9c2b4',
-		face: '#d99c7c',
+		face: '#f09a78',
 		top: '#3b8f96',
 		glasses: true,
 		mane: '#f1ece0'
@@ -381,36 +383,25 @@ export function library(rooms: Rooms, crowd: Crowd, m: Materials) {
 	const sleeper = crowd.monkey({ fur: '#6b4630', bib: ink.navy, top: ink.gold });
 	sleeper.place(X - 0.7, y, Z + 0.5, Math.PI).sit(0.42);
 	const climber = crowd.monkey({ fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
-	climber.place(X - 0.9, y + 0.85, Z - 2.72, Math.PI);
+	climber.place(X - 0.9, y + 0.7, Z - 2.6, Math.PI);
 	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
-	const typist = crowd.monkey({ fur: '#3f3a3a', face: '#c99c78' });
+	const typist = crowd.monkey({ fur: '#3f3a3a', face: '#eba578' });
 	typist.place(X + mx - 0.15, y, Z + mz - 0.73).sit(0.42);
 	const small = crowd.monkey({ fur: '#a2673a', top: ink.red });
 	small.root.scale.setScalar(0.85);
-	small.place(X + 2.1, y + 0.12, Z + 1.55, 0.9).squat();
+	small.place(X + 2.4, y + 0.12, Z + 2.05, 0.9).squat();
 	const smallBook = small.book(ink.gold);
 	const teller = crowd.monkey({ fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
-	teller.place(X + 3, y + 0.1, Z + 1.6, -0.9).squat();
+	teller.place(X + 3.3, y + 0.1, Z + 2.1, -0.9).squat();
 	teller.book('#27597c');
-	// One reads upside down from the beam
+	// One reads upside down, hanging from the big tree
 	const hanger = crowd.monkey({ fur: '#8c5230', mane: ink.orange });
-	hanger.place(X - 2.75, WALL + FLOOR + 0.05, Z + 0.2);
+	hanger.place(X + perch.x, perch.y, Z + perch.z);
 	hanger.root.rotation.z = Math.PI;
 	hanger.body.position.y = 0.42;
 	hanger.book('#3f8a5c');
 
-	const halves = ([-1, 1] as const).map((s) => {
-		const r = hingedRoof(m, s);
-		r.position.set(X, FLOOR + WALL + 0.14, Z + s * HALF_D);
-		return r;
-	});
-
 	return {
-		roof(open: number) {
-			halves[0].rotation.x = -open * 2.05;
-			halves[1].rotation.x = open * 2.05;
-		},
-		objects: halves,
 		animate(t: number) {
 			reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
 			book.rotation.z = Math.sin(t * 0.5) * 0.03;

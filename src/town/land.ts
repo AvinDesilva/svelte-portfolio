@@ -6,84 +6,156 @@ import {
 	Shape,
 	Vector3
 } from 'three';
-import { Batch, ink, seeded } from './kit';
-import { banana, bush, canopy, fern, mushrooms, palm, vine } from './plants';
+import { Batch, ink, seeded, type Point } from './kit';
+import { banana, bush, canopy, fern, greatTree, mushrooms, palm, vine } from './plants';
+import { FLOOR, HALF_D, HALF_W } from './platform';
 
-/** Where each building stands. The two halves of the island are centred on them. */
-export const WORKSHOP = new Vector3(-8.5, 0, 1.5);
-export const LIBRARY = new Vector3(8.5, 0, -1.5);
+/** The middle of each island, and of the outdoor room on it. */
+export const WORKSHOP = new Vector3(-11.3, 0, 1);
+export const LIBRARY = new Vector3(11.3, 0, -1);
 
-/** Heights of the stone ledge around the island and of the sea. */
+/** Height of the stone just below the grass. */
 const LEDGE = -0.4;
-export const SEA = -2.5;
-const CELL = 1.45;
-const LOBE = 11.9;
+const CELL = 1.3;
 
-/** Distance from the middle of the island to the sea: two round halves, like a brain. */
-export function edge(angle: number) {
-	const dx = Math.cos(angle);
-	const dz = Math.sin(angle);
-	const reach = [WORKSHOP, LIBRARY].map((c) => {
-		const along = dx * c.x + dz * c.z;
-		return along + Math.sqrt(along * along - c.lengthSq() + LOBE * LOBE);
-	});
-	const sharp = 1.2;
-	return Math.log(Math.exp(reach[0] * sharp) + Math.exp(reach[1] * sharp)) / sharp;
+/** Distance from the middle of an island to its cliff: a square with very round corners. */
+export function rim(angle: number) {
+	const x = Math.abs(Math.cos(angle)) / 8.3;
+	const z = Math.abs(Math.sin(angle)) / 8;
+	return (x ** 3 + z ** 3) ** (-1 / 3);
 }
 
-/** The grassy top is a jagged shape a little inside the ledge. */
-const corners = (() => {
-	const rand = seeded(4);
-	return Array.from({ length: 46 }, (_, i) => {
-		const a = (i / 46) * Math.PI * 2;
-		return [a, edge(a) - 1.15 - rand() * 0.95];
-	});
-})();
+/** The stream on the library's island. It ends at the cliff and falls into the clouds. */
+export const river = new CatmullRomCurve3(
+	[
+		[3.6, -6.3],
+		[5.4, -5.8],
+		[6.6, -4.2],
+		[6.5, -2],
+		[6.9, 0],
+		[6.5, 2.2],
+		[6.7, 4],
+		[5.9, 5.5],
+		[5.6, 6.7]
+	].map(([x, z]) => new Vector3(x, 0, z))
+);
+const riverEnd = river.points[river.points.length - 1];
 
-function lawn(shrink = 0) {
-	const s = new Shape();
-	corners.forEach(([a, r], i) =>
-		// The shape is drawn flat and then laid down, which flips its second axis.
-		s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * (r - shrink), -Math.sin(a) * (r - shrink))
+/** Where the big trees grow, and the end of the bough that a monkey hangs from. */
+const lookoutTree = { x: 5.2, z: -6.4 };
+export const swingFrom = new Vector3(7.2, 4.1, -5.7);
+export const deck = new Vector3(5.2, 2.7, -5.45);
+const readingTree = { x: -6.5, z: -5 };
+export const perch = new Vector3(-6.4, 3.75, -2.7);
+
+/** The two rope bridges, from the workshop's island to the library's. */
+export const bridges = [
+	{ from: new Vector3(-3.8, 0.2, 1.4), to: new Vector3(3.8, 0.2, -1), sag: 1.1 },
+	{ from: new Vector3(-4.3, 0.2, 5.9), to: new Vector3(4.3, 0.2, 3.9), sag: 1.25 }
+];
+
+/** Where the walkers on the bridges are now. The planks sink under them. */
+export const loads = Array.from({ length: 6 }, () => new Vector3(0, -100, 0));
+
+/** How far a plank sinks. The shader for the bridges does the same sum. */
+export const DIP = 0.2;
+function dip(x: number, z: number) {
+	let d = 0;
+	for (const l of loads) d += Math.exp(-((l.x - x) ** 2 + (l.z - z) ** 2) / 1.6);
+	return Math.min(d, 1.6) * DIP * Math.max(0, 1 - (x / 4) ** 2);
+}
+
+const along = (b: (typeof bridges)[number], t: number) => {
+	const p = b.from.clone().lerp(b.to, t);
+	p.y -= b.sag * 4 * t * (1 - t);
+	return p;
+};
+
+/** Height of whatever a monkey would stand on here: grass, step, floor or bridge. */
+export function ground(x: number, z: number) {
+	for (const b of bridges) {
+		const t = (x - b.from.x) / (b.to.x - b.from.x);
+		if (t > 0 && t < 1 && Math.abs(b.from.z + (b.to.z - b.from.z) * t - z) < 1)
+			return along(b, t).y - dip(x, z);
+	}
+	const c = x < 0 ? WORKSHOP : LIBRARY;
+	const out = Math.max(Math.abs(x - c.x) - HALF_W, Math.abs(z - c.z) - HALF_D);
+	return 0.03 + (FLOOR - 0.03) * Math.min(1, Math.max(0, (1.2 - out) / 0.6));
+}
+
+const loop = (points: ([number, number] | [Vector3, number, number])[]) => {
+	const c = new CatmullRomCurve3(
+		points.map((p) =>
+			p.length === 3 ? new Vector3(p[0].x + p[1], 0, p[0].z + p[2]) : new Vector3(p[0], 0, p[1])
+		),
+		true,
+		'centripetal'
 	);
-	s.closePath();
-	return s;
-}
+	c.arcLengthDivisions = 500;
+	return c;
+};
+const [w, l] = [WORKSHOP, LIBRARY];
+const cross = (i: number, back = false) => {
+	const list = [0, 0.33, 0.67, 1].map((t): [number, number] => {
+		const p = along(bridges[i], t);
+		return [p.x, p.z];
+	});
+	return back ? list.reverse() : list;
+};
 
-export const riverEnd = new Vector3(0.4, 0, edge(Math.PI / 2) - 0.55);
+/** The rounds the walkers make: over both bridges, around the workshop, and around the library. */
+export const rounds = {
+	both: loop([
+		[w, -0.2, 0.5],
+		[w, 2.6, 0.4],
+		[w, 5, 0.4],
+		...cross(0),
+		[l, -5, 0],
+		[l, -3.1, 0.3],
+		[l, -2.8, 1.9],
+		[l, -3, 4],
+		[l, -3.9, 5],
+		...cross(1, true),
+		[w, 3.4, 5],
+		[w, 0.6, 5.1],
+		[w, -0.5, 4.2],
+		[w, -0.5, 2.4]
+	]),
+	workshop: loop([
+		[w, 0.45, -4.9],
+		[w, 0.45, -3],
+		[w, 0.3, -0.9],
+		[w, 1, 0.35],
+		[w, 3, 0.4],
+		[w, 5, 0.4],
+		[w, 6.2, -0.4],
+		[w, 6.5, -2.6],
+		[w, 5.6, -4.6],
+		[w, 3.4, -5.1]
+	]),
+	library: loop([
+		[l, 3.3, 0.1],
+		[l, 5, -0.5],
+		[l, 5.65, 0.6],
+		[l, 5.7, 3.4],
+		[l, 4.4, 5],
+		[l, 1, 5.1],
+		[l, -2.2, 5.1],
+		[l, -3, 4],
+		[l, -2.6, 1.9],
+		[l, -1.4, 1.3],
+		[l, 0.6, 1.4],
+		[l, 1.9, 0.95]
+	])
+};
 
-export const river = new CatmullRomCurve3([
-	new Vector3(2.6, 0, -6.6),
-	new Vector3(0.4, 0, -5.8),
-	new Vector3(-0.4, 0, -4.2),
-	new Vector3(1.3, 0, -2.2),
-	new Vector3(0.2, 0, 0.2),
-	new Vector3(-1, 0, 2.2),
-	new Vector3(0, 0, 4.4),
-	new Vector3(0.9, 0, 6.2),
-	riverEnd
-]);
-
-/** The walk from the library's door, over the bridge, to the workshop's door. */
-export const walk = new CatmullRomCurve3([
-	new Vector3(5.5, 0, 0.6),
-	new Vector3(5.5, 0, 3),
-	new Vector3(4.2, 0, 4.3),
-	new Vector3(2, 0, 4.4),
-	new Vector3(-1.8, 0, 4.4),
-	new Vector3(-2.9, 0, 3.8),
-	new Vector3(-3.6, 0, 3),
-	new Vector3(-5, 0, 3)
-]);
-
-/** Height of the ground along the walk: the bridge arches over the river. */
-export function walkHeight(x: number) {
-	const hump = Math.abs(x) < 2.1 ? Math.cos((x / 2.1) * (Math.PI / 2)) * 0.6 : 0;
-	const indoors = x > 5.4 || x < -3.5 ? 0.12 : 0;
-	return hump + indoors + 0.06;
-}
-
-function ribbon(curve: CatmullRomCurve3, width: (t: number) => number, y: number, steps = 60) {
+function ribbon(
+	curve: CatmullRomCurve3,
+	width: (t: number) => number,
+	y: number,
+	steps = 60,
+	skip = (_: Vector3) => false
+) {
 	const pos: number[] = [];
 	const up = new Vector3(0, 1, 0);
 	const side = (t: number) => {
@@ -95,6 +167,7 @@ function ribbon(curve: CatmullRomCurve3, width: (t: number) => number, y: number
 		];
 	};
 	for (let i = 0; i < steps; i++) {
+		if (skip(curve.getPoint(i / steps)) || skip(curve.getPoint((i + 1) / steps))) continue;
 		const [a, b] = side(i / steps);
 		const [c, d] = side((i + 1) / steps);
 		for (const p of [a, b, c, b, d, c]) pos.push(p.x, y, p.z);
@@ -105,31 +178,26 @@ function ribbon(curve: CatmullRomCurve3, width: (t: number) => number, y: number
 	return g;
 }
 
-/** Square stone pillars that make the ledge, step down at the rim and stand alone in the sea. */
-function pillars(b: Batch, deep: Batch, foam: Batch) {
-	const rand = seeded(9);
-	const n = 17;
-	const tops = new Map<string, number>();
-	const loose: { x: number; z: number; y: number }[] = [];
+/** The stone an island is made of: square blocks, deepest in the middle, like a mountain upside down. */
+function rock(b: Batch, seed: number, gap?: Vector3) {
+	const rand = seeded(seed);
+	const n = 7;
+	const blocks = new Map<string, [number, number]>();
 	for (let i = -n; i < n; i++)
 		for (let j = -n; j < n; j++) {
 			const x = (i + 0.5) * CELL;
 			const z = (j + 0.5) * CELL;
-			const gap = edge(Math.atan2(z, x)) - Math.hypot(x, z);
+			const inside = rim(Math.atan2(z, x)) - Math.hypot(x, z);
 			const chance = rand();
+			const more = rand();
 			// Leave the waterfall a clear drop.
-			if (Math.abs(x - 0.4) < 1.7 && z > riverEnd.z + 0.7) continue;
-			if (gap > 0.75) tops.set(`${i},${j}`, LEDGE);
-			else if (gap > -0.35 && chance < 0.72)
-				tops.set(`${i},${j}`, chance < 0.3 ? LEDGE : LEDGE - 0.3 - rand() * 1.1);
-			else if (gap > -2.6 && gap < -0.9 && chance < 0.13) {
-				const y = -0.8 - rand() * 0.9;
-				tops.set(`${i},${j}`, y);
-				loose.push({ x, z, y });
-			}
+			if (gap && Math.abs(x - gap.x) < 1.3 && z > gap.z) continue;
+			const top = inside > 0.55 ? LEDGE : LEDGE - 0.25 - more * 0.8;
+			if (inside > 0.55 || (inside > -0.45 && chance < 0.62))
+				blocks.set(`${i},${j}`, [top, -1.7 - Math.max(0, inside) ** 0.85 * 1.05 - chance * 1.3]);
 		}
 	const h = CELL / 2;
-	for (const [key, top] of tops) {
+	for (const [key, [top, foot]] of blocks) {
 		const [i, j] = key.split(',').map(Number);
 		const x = (i + 0.5) * CELL;
 		const z = (j + 0.5) * CELL;
@@ -146,27 +214,23 @@ function pillars(b: Batch, deep: Batch, foam: Batch) {
 			[0, 1],
 			[0, -1]
 		]) {
-			const next = tops.get(`${i + di},${j + dj}`);
-			if (next !== undefined && next >= top) continue;
+			const next = blocks.get(`${i + di},${j + dj}`);
 			// The two ends of this side, so that the face looks outwards.
 			const ax = x + di * h - dj * h;
 			const az = z + dj * h + di * h;
 			const bx = x + di * h + dj * h;
 			const bz = z + dj * h - di * h;
-			const face = (into: Batch, y1: number, y0: number, color: string, low?: string, out = 0) => {
-				const ox = di * out;
-				const oz = dj * out;
-				into.quad(
-					[ax + ox, y0, az + oz],
-					[bx + ox, y0, bz + oz],
-					[bx + ox, y1, bz + oz],
-					[ax + ox, y1, az + oz],
-					color,
-					low
-				);
-			};
-			face(b, top, next ?? SEA, ink.rock, next === undefined ? ink.rockDeep : undefined);
-			const e = 0.17;
+			const face = (y1: number, y0: number, color: string, low?: string) =>
+				b.quad([ax, y0, az], [bx, y0, bz], [bx, y1, bz], [ax, y1, az], color, low);
+			if (!next) {
+				face(top, Math.max(foot, top - 1.1), '#11628a', '#0c4568');
+				face(Math.max(foot, top - 1.1), foot, '#0c4568', ink.rockDeep);
+			} else {
+				if (next[0] < top) face(top, next[0], '#11628a');
+				if (next[1] > foot) face(next[1], foot, '#0c4568', ink.rockDeep);
+			}
+			if (next && next[0] >= top) continue;
+			const e = 0.16;
 			b.quad(
 				[ax, top + 0.006, az],
 				[bx, top + 0.006, bz],
@@ -174,101 +238,337 @@ function pillars(b: Batch, deep: Batch, foam: Batch) {
 				[ax - di * e, top + 0.006, az - dj * e],
 				ink.rimEdge
 			);
-			if (next !== undefined) continue;
-			face(deep, SEA, SEA - 1.5 - (top - LEDGE) * 0.4, '#ffffff');
-			// Bright water where the sea meets the stone
-			const cuts = 3;
-			let last = 0.18 + rand() * 0.2;
-			for (let k = 0; k < cuts; k++) {
-				const now = 0.12 + rand() * 0.34;
-				const at = (t: number, y: number, o: number): [number, number, number] => [
-					ax + (bx - ax) * t + di * o,
-					y,
-					az + (bz - az) * t + dj * o
-				];
-				const [t0, t1] = [k / cuts, (k + 1) / cuts];
-				foam.quad(
-					at(t0, SEA - 0.1, 0.02),
-					at(t1, SEA - 0.1, 0.02),
-					at(t1, SEA + now, 0.02),
-					at(t0, SEA + last, 0.02),
-					'#12a9d0',
-					'#0b6f9e'
+			if (!next && rand() < 0.42)
+				vine(
+					b,
+					(ax + bx) / 2 + di * 0.05,
+					top + 0.02,
+					(az + bz) / 2 + dj * 0.05,
+					0.7 + rand() * 1.6
 				);
-				foam.quad(
-					at(t0, SEA + last - 0.01, 0.04),
-					at(t1, SEA + now - 0.01, 0.04),
-					at(t1, SEA + now + 0.045, 0.04),
-					at(t0, SEA + last + 0.045, 0.04),
-					ink.white
-				);
-				last = now;
-			}
-			if (rand() < 0.6) {
-				const o = 0.25 + rand() * 0.3;
-				const m = (t: number, w: number): [number, number, number] => [
-					ax + (bx - ax) * t + di * (o + w),
-					SEA,
-					az + (bz - az) * t + dj * (o + w)
-				];
-				foam.quad(
-					m(0.1, 0.07),
-					m(0.9, 0.05),
-					m(0.9, 0),
-					m(0.1, 0),
-					rand() < 0.4 ? ink.white : '#1f8fb8'
-				);
-			}
 		}
 	}
-	return loose;
 }
 
-/** Long brushstrokes that circle the island on the water. */
-export function swirls(b: Batch) {
-	const rand = seeded(31);
-	for (let i = 0; i < 74; i++) {
-		const from = rand() * Math.PI * 2;
-		const span = 0.05 + rand() * 0.17;
-		const out = 1 + rand() ** 1.4 * 5;
-		const thick = 0.05 + rand() * 0.12;
-		const color = ['#1a7ba6', '#125a84', '#0f4a72', '#2aa3c8'][Math.floor(rand() * 4)];
-		const steps = 7;
-		const at = (k: number, s: number): [number, number, number] => {
-			const t = k / steps;
-			const a = from + span * t;
-			const r =
-				edge(a) + out + Math.sin(t * Math.PI) * 0.25 + (s * thick * Math.sin(Math.PI * t)) / 2;
-			return [Math.cos(a) * r, SEA - 0.02, Math.sin(a) * r];
-		};
-		for (let k = 0; k < steps; k++) b.quad(at(k, 1), at(k, -1), at(k + 1, -1), at(k + 1, 1), color);
+/** Grass over the stone, with patches and blades. */
+function lawn(b: Batch, seed: number) {
+	const rand = seeded(seed);
+	const lay = [-Math.PI / 2, 0, 0] as Point;
+	const corners = Array.from({ length: 34 }, (_, i) => {
+		const a = (i / 34) * Math.PI * 2;
+		return [a, rim(a) - 0.5 - rand() * 0.6];
+	});
+	const outline = (shrink: number) => {
+		const s = new Shape();
+		// The shape is drawn flat and then laid down, which flips its second axis.
+		corners.forEach(([a, r], i) =>
+			s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * (r - shrink), -Math.sin(a) * (r - shrink))
+		);
+		s.closePath();
+		return s;
+	};
+	const flat = (shrink: number, depth: number, color: string, y: number) =>
+		b.add(
+			new ExtrudeGeometry(outline(shrink), { depth, bevelEnabled: false }),
+			color,
+			0,
+			y,
+			0,
+			lay
+		);
+	flat(0, 0.42, ink.earth, -0.43);
+	flat(0.02, 0.06, ink.grass, -0.055);
+	const inside = (inset: number): [number, number] => {
+		const a = rand() * Math.PI * 2;
+		const r = (rim(a) - 1.2 - inset) * Math.sqrt(rand());
+		return [Math.cos(a) * r, Math.sin(a) * r];
+	};
+	for (let i = 0; i < 34; i++) {
+		const [x, z] = inside(0.9);
+		const r = 0.4 + rand();
+		b.cyl(r, r, 0.004, i % 3 ? ink.grassLight : ink.grassDark, x, 0.006 + i * 0.0003, z, 7);
+	}
+	for (let i = 0; i < 260; i++) {
+		const [x, z] = inside(-0.1);
+		if (Math.abs(x) < HALF_W && Math.abs(z) < HALF_D) continue;
+		b.cyl(0, 0.03, 0.12 + rand() * 0.16, i % 3 ? ink.grassDark : '#58d5e6', x, 0, z, 3, [
+			rand() * 0.5 - 0.25,
+			0,
+			rand() * 0.5 - 0.25
+		]);
+	}
+	return { rand, inside };
+}
+
+type Spot = [x: number, z: number, w: number, d: number];
+
+/** Trees, ferns and mushrooms wherever nothing else stands. */
+function jungle(
+	b: Batch,
+	glow: Batch,
+	middle: Vector3,
+	{ rand, inside }: ReturnType<typeof lawn>,
+	taken: Spot[],
+	water: Vector3[]
+) {
+	const paths = Object.values(rounds)
+		.flatMap((r) => r.getPoints(160))
+		.map((p) => p.sub(middle));
+	const clear = (x: number, z: number, room: number) =>
+		!taken.some(([tx, tz, w, d]) => Math.abs(x - tx) < w && Math.abs(z - tz) < d) &&
+		!water.some((p) => Math.hypot(p.x - x, p.z - z) < room + 0.35) &&
+		!paths.some((p) => Math.hypot(p.x - x, p.z - z) < room);
+	const placed: [number, number][] = [];
+	for (let tries = 0; tries < 900 && placed.length < 19; tries++) {
+		const [x, z] = inside(-0.2);
+		if (!clear(x, z, 0.95) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.3)) continue;
+		// Tall trees only at the back as first seen, so they never hide the rooms.
+		const front = x + z > 1;
+		const kind = placed.length % 4;
+		if (kind === 0) palm(b, x, z, front ? 1.5 + rand() * 0.4 : 3 + rand() * 1.2, rand);
+		else if (kind === 1) canopy(b, x, z, front ? 0.55 : 0.9 + rand() * 0.5, rand);
+		else if (kind === 2) banana(b, x, z, front ? 0.85 : 1.3, rand);
+		else palm(b, x, z, front ? 1.2 : 2.2 + rand(), rand);
+		placed.push([x, z]);
+	}
+	for (let i = 0, n = 0; i < 400 && n < 26; i++) {
+		const [x, z] = inside(-0.4);
+		if (!clear(x, z, 0.75)) continue;
+		if (n % 4 === 3) mushrooms(glow, b, x, z);
+		else if (n % 4 === 1) bush(b, x, z, 0.7 + rand() * 0.35, rand);
+		else if (n % 8 === 0) b.ball(0.2 + rand() * 0.22, '#1b6f97', x, 0.05, z, 0, '#0d4d76');
+		else fern(b, x, z, 0.8 + rand() * 0.5, rand);
+		n++;
 	}
 }
 
-function letterA() {
-	const s = new Shape();
-	for (const [i, [x, y]] of [
-		[-2.1, 0],
-		[-0.75, 5.4],
-		[0.75, 5.4],
-		[2.1, 0],
-		[0.85, 0],
-		[0.56, 1.25],
-		[-0.56, 1.25],
-		[-0.85, 0]
-	].entries())
-		s[i ? 'lineTo' : 'moveTo'](x, y);
-	s.closePath();
-	const hole = new Shape();
-	hole.moveTo(-0.32, 2.3);
-	hole.lineTo(0.32, 2.3);
-	hole.lineTo(0, 3.9);
-	hole.closePath();
-	s.holes.push(hole);
-	return new ExtrudeGeometry(s, { depth: 1.25, bevelEnabled: false });
+const offBridges = (p: Vector3) => Math.abs(p.x) < 4.1;
+
+/** Sand where monkeys walk: around the platform and along the rounds. */
+function sand(b: Batch, middle: Vector3, rand: () => number) {
+	const mine = (p: Vector3) => offBridges(p) || p.x * middle.x < 0;
+	b.at(-middle.x, 0, -middle.z, 0, () => {
+		for (const [i, r] of Object.values(rounds).entries())
+			b.add(
+				ribbon(r, () => 1.05, 0.018 + i * 0.002, 200, mine),
+				ink.sand
+			);
+	});
+	b.box(HALF_W * 2 + 1.3, 0.05, HALF_D * 2 + 1.3, ink.sand, 0, 0, 0);
+	for (let i = 0; i < 22; i++) {
+		const s = rand() > 0.5 ? 1 : -1;
+		b.cyl(0.24, 0.26, 0.03, ink.sandLight, (rand() - 0.5) * 11, 0.045, s * 4.5, 6);
+	}
 }
 
-/** An overgrown step temple. The river starts at its foot. */
+const room: Spot = [0, 0, HALF_W + 0.9, HALF_D + 0.9];
+
+/** Everything on the workshop's island except the platform. */
+export function workshopIsland(b: Batch, glow: Batch) {
+	const rand = seeded(6);
+	rock(b, 9);
+	const grass = lawn(b, 4);
+	sand(b, WORKSHOP, rand);
+	greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), rand);
+	cart(b, 3.1, 6.5, 1.75);
+	b.at(-4.4, 0, 6, 0.25, () => {
+		for (let i = 0; i < 6; i++) {
+			const row = i < 3 ? 0 : i < 5 ? 1 : 2;
+			const col = i - [0, 3, 5][row];
+			const y = 0.2 + row * 0.34;
+			const z = col * 0.42 + row * 0.21;
+			b.rod([-1.2, y, z], [1.2, y, z], 0.2, i % 2 ? ink.wood : ink.bark, 9);
+			b.rod([-1.21, y, z], [1.21, y, z], 0.15, ink.woodLight, 9);
+		}
+		// Chopping block
+		b.cyl(0.3, 0.34, 0.42, ink.bark, 2, 0, 0.4, 9);
+		b.cyl(0.26, 0.26, 0.02, ink.woodLight, 2, 0.42, 0.4, 9);
+		b.rod([2, 0.44, 0.4], [2.32, 0.95, 0.4], 0.025, ink.woodTop);
+		b.box(0.2, 0.12, 0.04, ink.steelLight, 1.98, 0.4, 0.4, [0, 0, -0.5]);
+	});
+	jungle(
+		b,
+		glow,
+		WORKSHOP,
+		grass,
+		[
+			room,
+			[5.2, -6, 1.7, 2],
+			[3.1, 6.5, 2.2, 1.1],
+			[-3.8, 6.3, 2.4, 1],
+			[-0.6, 6.7, 1.7, 1.4],
+			[-2.9, -5, 1.2, 1]
+		],
+		[]
+	);
+}
+
+/** Everything on the library's island except the platform. */
+export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
+	const rand = seeded(8);
+	rock(b, 21, riverEnd);
+	const grass = lawn(b, 15);
+	sand(b, LIBRARY, rand);
+	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
+	b.at(1.4, 0, -5.95, 0, () => temple(b, new Batch(), 0, 0), 0.62);
+	glow.at(1.4, 0, -5.95, 0, () => temple(new Batch(), glow, 0, 0), 0.62);
+
+	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
+	for (const [more, y, color] of [
+		[0.4, 0.026, ink.earth],
+		[0.12, 0.032, ink.foam],
+		[0, 0.038, ink.river]
+	] as const)
+		b.add(
+			ribbon(river, (t) => wide(t) + more, y),
+			color
+		);
+	// The waterfall thins out as it drops into the clouds
+	const { x, z } = riverEnd;
+	const out = z + 1;
+	const long = 9;
+	const half = wide(1) / 2;
+	fall.box(half * 2, 0.06, 1, '#17b2d6', x, -0.01, z + 0.48);
+	for (let i = 0; i < 6; i++) {
+		const y = -(i / 6) * long + 0.05;
+		const thin = (k: number) => half * (1 - (k / 6) * 0.45);
+		fall.quad(
+			[x - thin(i + 1), y - long / 6, out],
+			[x + thin(i + 1), y - long / 6, out],
+			[x + thin(i), y, out],
+			[x - thin(i), y, out],
+			['#17b2d6', '#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b'][i],
+			['#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b', '#17557a'][i]
+		);
+	}
+	for (let i = 0; i < 12; i++)
+		fall.box(
+			0.045,
+			0.7 + rand() * 1.3,
+			0.02,
+			i < 7 ? ink.white : '#7fd8ea',
+			x + (rand() - 0.5) * half * 1.3,
+			-1.6 - rand() * long * 0.62,
+			out + 0.02
+		);
+
+	// The banana garden, from sprout to plant
+	for (let i = 0; i < 4; i++) {
+		const bx = -1.3 + i * 1.6;
+		b.box(1.4, 0.12, 1.25, ink.woodDark, bx, 0, 6.45);
+		b.box(1.28, 0.13, 1.13, ink.earth, bx, 0, 6.45);
+		for (let k = 0; k < 4; k++)
+			banana(
+				b,
+				bx - 0.32 + (k % 2) * 0.64,
+				6.15 + Math.floor(k / 2) * 0.6,
+				0.26 + i * 0.1,
+				rand,
+				0.1
+			);
+	}
+	jungle(
+		b,
+		glow,
+		LIBRARY,
+		grass,
+		[room, [-6.5, -4.4, 1.7, 2.1], [1.4, -6, 2, 2], [1.1, 6.4, 3.4, 1.1], [-3, 6.4, 0.7, 0.7]],
+		river.getPoints(40)
+	);
+}
+
+/** Small rocks that float around the islands, each with something growing on it. */
+export function strays(b: Batch) {
+	const rand = seeded(13);
+	for (const [i, [x, y, z, s]] of [
+		[0.6, -4.6, 0.6, 1],
+		[-6.5, -3.6, 12.2, 1.1],
+		[16.5, -2.4, 9.6, 1.25],
+		[4.2, -1.4, 9.6, 0.8],
+		[-1.2, 0.4, -9.6, 1.1],
+		[11, 1.2, -13, 1.2],
+		[-21.6, -1.8, -4.4, 1.2],
+		[-14.5, 0.8, -11.2, 0.9],
+		[22, -1, -2.6, 1]
+	].entries())
+		b.at(
+			x,
+			y,
+			z,
+			i * 0.7,
+			() => {
+				b.cyl(0.95, 0.85, 0.14, ink.grass, 0, -0.14, 0, 7);
+				b.cyl(1.02, 0.8, 0.5, '#11628a', 0, -0.62, 0, 7, undefined, '#0c4568');
+				b.cyl(0.8, 0.45, 0.8, '#0c4568', 0.05, -1.4, 0, 6, undefined, '#08304c');
+				b.cyl(0.42, 0.05, 0.9, '#08304c', 0.1, -2.25, 0.05, 5, undefined, ink.rockDeep);
+				vine(b, 0.6, -0.05, 0.8, 0.9 + rand());
+				vine(b, 1, -0.05, 0.1, 0.6 + rand());
+				if (i % 3 === 0) canopy(b, 0, 0, 0.6, rand);
+				else if (i % 3 === 1) palm(b, 0, 0, 1.6 + rand() * 0.6, rand);
+				else banana(b, 0.1, 0, 0.85, rand);
+				fern(b, 0.5, 0.45, 0.6, rand);
+			},
+			s
+		);
+}
+
+/** Planks on two ropes, hanging in a curve, with ropes to hold on to. */
+export function ropeBridge(b: Batch, bridge: (typeof bridges)[number]) {
+	const rand = seeded(bridge.sag * 100);
+	const flat = Math.hypot(bridge.to.x - bridge.from.x, bridge.to.z - bridge.from.z);
+	const yaw = Math.atan2(-(bridge.to.z - bridge.from.z), bridge.to.x - bridge.from.x);
+	b.at(bridge.from.x, 0, bridge.from.z, yaw, () => {
+		const y = (t: number) => along(bridge, t).y;
+		const slope = (t: number) => (-bridge.sag * 4 * (1 - 2 * t)) / flat;
+		const planks = Math.round(flat / 0.31);
+		for (let i = 0; i < planks; i++) {
+			const t = (i + 0.5) / planks;
+			b.box(
+				0.25,
+				0.07,
+				1.2 + rand() * 0.18,
+				[ink.woodLight, ink.woodTop, '#d79a5e', ink.wood][Math.floor(rand() * 4)],
+				t * flat,
+				y(t) - 0.07,
+				(rand() - 0.5) * 0.06,
+				[0, (rand() - 0.5) * 0.09, Math.atan(slope(t))]
+			);
+		}
+		const parts = 14;
+		for (const s of [-0.66, 0.66]) {
+			for (const end of [0, 1]) {
+				const x = end * flat + (end ? 0.12 : -0.12);
+				b.cyl(0.09, 0.11, 1.5, ink.bark, x, -0.3, s, 8);
+				b.cyl(0.115, 0.115, 0.1, ink.sandLight, x, 0.85, s, 8);
+				b.ball(0.12, ink.woodTop, x, 1.24, s, 1);
+			}
+			// The hand rope hangs a little lower in the middle than at the posts.
+			const hand = (t: number) => y(t) + 0.72 - Math.sin(Math.PI * t) * 0.12;
+			for (let i = 0; i < parts; i++) {
+				const [t0, t1] = [i / parts, (i + 1) / parts];
+				b.rod([t0 * flat, hand(t0), s], [t1 * flat, hand(t1), s], 0.034, ink.sandLight, 5);
+				b.rod(
+					[t0 * flat, y(t0) - 0.08, s * 0.9],
+					[t1 * flat, y(t1) - 0.08, s * 0.9],
+					0.03,
+					ink.sand,
+					4
+				);
+				if (i)
+					b.rod(
+						[t0 * flat, y(t0) - 0.08, s * 0.95],
+						[t0 * flat, hand(t0), s],
+						0.018,
+						ink.sandLight,
+						4
+					);
+			}
+			for (const t of [0.22, 0.5, 0.74]) vine(b, t * flat, y(t) - 0.08, s, 0.4 + rand() * 0.5);
+		}
+	});
+}
+
+/** An overgrown step temple. The stream starts behind it. */
 function temple(b: Batch, glow: Batch, x: number, z: number) {
 	const rand = seeded(17);
 	const steps = [
@@ -346,244 +646,4 @@ function cart(b: Batch, x: number, z: number, ry: number) {
 				2.1
 			);
 	});
-}
-
-export function land(b: Batch, deep: Batch, foam: Batch, glow: Batch) {
-	const lay = [-Math.PI / 2, 0, 0] as [number, number, number];
-	const rand = seeded(11);
-	const loose = pillars(b, deep, foam);
-	b.add(
-		new ExtrudeGeometry(lawn(), { depth: 0.42, bevelEnabled: false }),
-		ink.earth,
-		0,
-		-0.43,
-		0,
-		lay
-	);
-	b.add(
-		new ExtrudeGeometry(lawn(0.02), { depth: 0.06, bevelEnabled: false }),
-		ink.grass,
-		0,
-		-0.055,
-		0,
-		lay
-	);
-
-	// Lighter and darker patches, then blades of grass
-	const inLawn = (inset: number): [number, number] => {
-		const a = rand() * Math.PI * 2;
-		const r = (edge(a) - 2.1 - inset) * Math.sqrt(rand());
-		return [Math.cos(a) * r, Math.sin(a) * r];
-	};
-	for (let i = 0; i < 60; i++) {
-		const [x, z] = inLawn(0.9);
-		b.cyl(
-			0.4 + rand(),
-			0.4 + rand(),
-			0.004,
-			i % 3 ? ink.grassLight : ink.grassDark,
-			x,
-			0.006 + i * 0.0002,
-			z,
-			7,
-			[0, rand() * 6, 0]
-		);
-	}
-	for (let i = 0; i < 420; i++) {
-		const [x, z] = inLawn(0.1);
-		b.cyl(0, 0.03, 0.12 + rand() * 0.16, i % 3 ? ink.grassDark : '#58d5e6', x, 0, z, 3, [
-			rand() * 0.5 - 0.25,
-			0,
-			rand() * 0.5 - 0.25
-		]);
-	}
-
-	// The river, and where it falls into the sea
-	const wide = (t: number) => 1.05 + 0.3 * Math.sin(t * 17);
-	b.add(
-		ribbon(river, (t) => wide(t) + 0.42, 0.022),
-		ink.earth
-	);
-	b.add(
-		ribbon(river, (t) => wide(t) + 0.12, 0.03),
-		ink.foam
-	);
-	b.add(ribbon(river, wide, 0.036), ink.river);
-	const fall = wide(1);
-	foam.box(fall, -SEA + 0.06, 0.1, '#17b2d6', riverEnd.x, SEA, riverEnd.z + 0.95);
-	foam.box(fall, 0.05, 1.05, '#17b2d6', riverEnd.x, 0, riverEnd.z + 0.45);
-	for (let i = 0; i < 5; i++)
-		foam.box(
-			0.05,
-			1 + rand(),
-			0.02,
-			ink.white,
-			riverEnd.x - 0.4 + i * 0.2,
-			SEA + rand() * 0.9,
-			riverEnd.z + 1.02
-		);
-	for (let i = 0; i < 9; i++)
-		foam.ball(
-			0.12 + rand() * 0.14,
-			ink.white,
-			riverEnd.x - 0.6 + i * 0.15,
-			SEA,
-			riverEnd.z + 1.1 + rand() * 0.2,
-			1
-		);
-
-	b.add(
-		ribbon(walk, () => 1.15, 0.02),
-		ink.sand
-	);
-	for (const c of [WORKSHOP, LIBRARY]) {
-		b.box(11.5, 0.05, 9.5, ink.sand, c.x, 0, c.z);
-		for (let i = 0; i < 22; i++) {
-			const s = rand() > 0.5 ? 1 : -1;
-			b.cyl(0.24, 0.26, 0.03, ink.sandLight, c.x + (rand() - 0.5) * 11, 0.045, c.z + s * 4.42, 6);
-		}
-	}
-
-	// Rope bridge
-	for (let i = 0; i < 15; i++) {
-		const x = -2.1 + i * 0.3;
-		b.box(
-			0.25,
-			0.08,
-			1.3 + (i % 3) * 0.08,
-			i % 2 ? ink.woodLight : ink.woodTop,
-			x,
-			walkHeight(x) - 0.08,
-			4.4
-		);
-	}
-	for (const z of [3.76, 5.04])
-		for (const x of [-2.1, -1.05, 0, 1.05, 2.1]) {
-			b.cyl(0.06, 0.07, 0.7, ink.bamboo, x, walkHeight(x) - 0.08, z, 7);
-			if (x > 2) continue;
-			const rise = walkHeight(x + 1.05) - walkHeight(x);
-			for (const y of [0.3, 0.56])
-				b.box(
-					Math.hypot(1.05, rise),
-					0.045,
-					0.045,
-					ink.sandLight,
-					x + 0.525,
-					walkHeight(x) + y + rise / 2 - 0.03,
-					z,
-					[0, 0, Math.atan2(rise, 1.05)]
-				);
-		}
-
-	temple(b, glow, 4, -8.7);
-	b.box(4.8, 0.14, 1.9, ink.stoneDark, -5, 0, -5.9);
-	b.add(letterA(), ink.orange, -5, 0.14, -6.5);
-	for (const [x, y, l] of [
-		[-5.6, 5.5, 1.7],
-		[-5.35, 5.5, 0.9],
-		[-4.4, 5.5, 2.3],
-		[-4.6, 5.5, 1.1]
-	])
-		vine(b, x, y, -5.2, l);
-	for (const [x, l] of [
-		[-5.3, 1],
-		[-4.8, 1.4]
-	])
-		vine(b, x, 1.4, -5.2, l * 0.7);
-
-	cart(b, -6.6, 8.5, 0.5);
-	for (let i = 0; i < 6; i++) {
-		const row = i < 3 ? 0 : i < 5 ? 1 : 2;
-		const col = i - [0, 3, 5][row];
-		b.cyl(
-			0.2,
-			0.2,
-			2.4,
-			i % 2 ? ink.wood : ink.bark,
-			-11.1,
-			0.2 + row * 0.34 - 1.2,
-			7.4 + col * 0.42 + row * 0.21,
-			9,
-			[0, 0, Math.PI / 2]
-		);
-		b.cyl(
-			0.15,
-			0.15,
-			2.42,
-			ink.woodLight,
-			-11.1,
-			0.2 + row * 0.34 - 1.21,
-			7.4 + col * 0.42 + row * 0.21,
-			9,
-			[0, 0, Math.PI / 2]
-		);
-	}
-
-	// The banana garden, from sprout to plant
-	for (let i = 0; i < 6; i++) {
-		const x = 8.6 + (i % 3) * 1.75;
-		const z = 5 + Math.floor(i / 3) * 1.6;
-		b.box(1.45, 0.1, 1.3, ink.earth, x, 0, z);
-		for (let k = 0; k < 4; k++)
-			banana(
-				b,
-				x - 0.36 + (k % 2) * 0.72,
-				z - 0.32 + Math.floor(k / 2) * 0.64,
-				0.24 + i * 0.075,
-				rand,
-				0.1
-			);
-	}
-
-	// Jungle
-	const box = (x: number, z: number, cx: number, cz: number, w: number, d: number) =>
-		Math.abs(x - cx) < w && Math.abs(z - cz) < d;
-	const taken = (x: number, z: number) =>
-		box(x, z, WORKSHOP.x, WORKSHOP.z, 6.3, 5.3) ||
-		box(x, z, LIBRARY.x, LIBRARY.z, 6.3, 5.3) ||
-		box(x, z, 10.3, 5.8, 3.2, 1.9) ||
-		box(x, z, -5, -5.6, 2.9, 1.6) ||
-		box(x, z, 3.4, 6.9, 1.7, 1.7) ||
-		box(x, z, 4, -8.7, 3.1, 3.2) ||
-		box(x, z, -6.6, 8.5, 1.6, 1.8) ||
-		box(x, z, -11.1, 7.9, 1.7, 1.1) ||
-		box(x, z, -2.6, 7.3, 0.9, 0.9);
-	const water = river.getPoints(40);
-	const path = walk.getPoints(30);
-	const clear = (x: number, z: number, gap: number) =>
-		!taken(x, z) && ![...water, ...path].some((p) => Math.hypot(p.x - x, p.z - z) < gap);
-	const placed: [number, number][] = [];
-	for (let tries = 0; tries < 900 && placed.length < 40; tries++) {
-		const [x, z] = inLawn(0);
-		if (!clear(x, z, 1.25) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.35))
-			continue;
-		// Tall trees only behind the buildings as first seen, so they never hide the rooms.
-		const front = x + z > 3.5;
-		const beforeA = Math.abs(x - z - 0.5) < 3.2 && x + z > -11 && x + z < -1;
-		const kind = placed.length % 4;
-		if (kind === 0)
-			palm(b, x, z, front ? 1.7 + rand() * 0.5 : beforeA ? 1.5 : 3 + rand() * 1.3, rand);
-		else if (kind === 1) canopy(b, x, z, front || beforeA ? 0.6 : 1 + rand() * 0.55, rand);
-		else if (kind === 2) banana(b, x, z, front ? 0.95 : 1.35, rand);
-		else palm(b, x, z, front || beforeA ? 1.3 : 2.2 + rand(), rand);
-		placed.push([x, z]);
-	}
-	for (let i = 0, n = 0; i < 400 && n < 46; i++) {
-		const [x, z] = inLawn(-0.2);
-		if (!clear(x, z, 0.95)) continue;
-		if (n % 4 === 3) mushrooms(glow, b, x, z);
-		else if (n % 4 === 1) bush(b, x, z, 0.8 + rand() * 0.4, rand);
-		else fern(b, x, z, 0.8 + rand() * 0.5, rand);
-		n++;
-	}
-	// Trees and rocks on the pillars out in the sea
-	loose.forEach((p, i) => {
-		if (i % 3 === 0) palm(b, p.x, p.z, 1.6 + rand(), rand, p.y);
-		else if (i % 3 === 1) canopy(b, p.x, p.z, 0.62, rand, p.y);
-		else fern(b, p.x, p.z, 0.9, rand, p.y);
-	});
-	for (let i = 0; i < 16; i++) {
-		const [x, z] = inLawn(-0.4);
-		if (clear(x, z, 0.9)) b.ball(0.2 + rand() * 0.25, '#1b6f97', x, 0.05, z, 0, '#0d4d76');
-	}
 }

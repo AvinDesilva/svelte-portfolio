@@ -1,4 +1,4 @@
-import { FLOOR, HALF_D, HALF_W, WALL, shell, slidingRoof, type Rooms } from './building';
+import { FLOOR, HALF_D, HALF_W, platform, type Room } from './platform';
 import {
 	barrel,
 	bench,
@@ -7,13 +7,14 @@ import {
 	cupboard,
 	desk,
 	frame,
-	lantern,
+	garland,
+	lampPost,
 	portrait,
 	shavings,
 	slab,
+	stand,
 	tools
 } from './furniture';
-import type { Materials } from './index';
 import { ink } from './kit';
 import { WORKSHOP } from './land';
 import type { Crowd } from './people';
@@ -25,20 +26,25 @@ export const benches: Record<string, [number, number, number]> = {
 	'tup-calculator': [WORKSHOP.x + 2.7, 2.9, WORKSHOP.z - 2]
 };
 
-export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
-	const { b, glow, back, left } = rooms;
-	shell(rooms, {
+export function workshop(room: Room, crowd: Crowd) {
+	const { b, glow } = room;
+	platform(room, {
 		floor: ['#a88a68', '#9a7c5c', '#b39674', '#a08262'],
 		trim: ink.woodTop,
-		door: ['x', 1.5]
+		gaps: [
+			['east', 0.4],
+			['south', -0.5],
+			['north', 0.45],
+			['west', -2]
+		]
 	});
-	const wz = -HALF_D + 0.1;
-	const wx = -HALF_W + 0.1;
+	const wz = -HALF_D + 0.25;
+	const wx = -HALF_W + 0.25;
 	const quarter = Math.PI / 2;
 
-	// Back wall: desk, tools on a board, shelves and a tall cupboard
-	cupboard(back, -4.2, wz + 0.3, 0, 1.2, 2.6);
-	desk(b, -2.2, wz + 0.45, 0, 2.5, () => {
+	// Along the back: a tall cupboard, a desk and the tool stand
+
+	desk(b, -2.2, wz + 0.5, 0, 2.5, () => {
 		tools.board(b, 0.1, 0.05, 0.75, 0.42, 0.1);
 		tools.chisel(b, -0.05, 0.05, 0.6);
 		// Drill press
@@ -53,78 +59,78 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 		shavings(b, 0.35, 0, 0.2, 0.22, 9);
 	});
 	// The board that rates each turn of a battle
-	back.box(1.75, 1.05, 0.07, ink.woodTop, -2.45, 1.85, wz + 0.03);
-	back.box(1.62, 0.92, 0.06, ink.dark, -2.45, 1.915, wz + 0.05);
+	stand(b, -2.5, wz - 0.02, 0, 1.95, 2.55, () => {
+		b.box(1.75, 1.05, 0.07, ink.woodTop, 0, 1.32, 0.06);
+		b.box(1.62, 0.92, 0.06, ink.dark, 0, 1.385, 0.08);
+	});
 	[0.3, 0.55, 0.42, 0.72, 0.22, 0.6, 0.5].forEach((h, i) =>
 		glow.box(
 			0.14,
 			h,
 			0.03,
 			h > 0.48 ? '#7fe0a0' : h > 0.35 ? '#ffd766' : '#ff8d7a',
-			-3.1 + i * 0.215,
-			1.98,
-			wz + 0.095
+			-3.15 + i * 0.215,
+			1.63,
+			wz + 0.105
 		)
 	);
-	back.box(2.1, 1.2, 0.05, ink.woodLight, 0.35, 1.8, wz + 0.03);
-	back.box(2.2, 0.07, 0.08, ink.woodDark, 0.35, 2.97, wz + 0.04);
-	for (let i = 0; i < 7; i++) {
-		const x = -0.52 + i * 0.29;
-		const y = 2.72;
-		back.cyl(0.015, 0.015, 0.07, ink.dark, x, y + 0.03, wz + 0.08, 5, [quarter, 0, 0]);
-		if (i === 0 || i === 4) {
-			back.box(0.045, 0.42, 0.04, ink.woodTop, x, y - 0.4, wz + 0.09);
-			back.box(0.21, 0.1, 0.07, ink.steel, x, y - 0.03, wz + 0.09);
-		} else if (i === 1 || i === 5) {
-			back.box(0.06, 0.3, 0.02, ink.steelLight, x, y - 0.55, wz + 0.08);
-			back.cyl(0.035, 0.03, 0.18, i === 1 ? ink.orange : ink.red, x, y - 0.25, wz + 0.09, 7);
-		} else if (i === 2) {
-			back.box(0.16, 0.6, 0.02, ink.steelLight, x, y - 0.75, wz + 0.08);
-			back.box(0.15, 0.17, 0.04, ink.woodDark, x, y - 0.15, wz + 0.085);
-		} else if (i === 3) {
-			back.ring(0.11, 0.025, ink.steel, x, y - 0.12, wz + 0.08);
-			back.box(0.05, 0.36, 0.03, ink.steel, x, y - 0.58, wz + 0.08);
-		} else {
-			back.box(0.03, 0.62, 0.03, ink.gold, x, y - 0.62, wz + 0.08);
-			back.box(0.24, 0.03, 0.03, ink.gold, x, y - 0.62, wz + 0.08);
+	// Every tool has its own peg
+	stand(b, 2.4, wz - 0.02, 0, 2.2, 2.55, () => {
+		b.box(2.1, 1.3, 0.05, ink.woodLight, 0, 1.05, 0.05);
+		b.box(2.15, 0.06, 0.34, ink.woodTop, 0, 0.62, 0.12);
+		clutter(b, -0.95, 0.95, 0.68, 0.14, 0.32);
+		for (let i = 0; i < 7; i++) {
+			const x = -0.87 + i * 0.29;
+			const y = 2.12;
+			b.cyl(0.015, 0.015, 0.07, ink.dark, x, y + 0.03, 0.1, 5, [quarter, 0, 0]);
+			if (i === 0 || i === 4) {
+				b.box(0.045, 0.42, 0.04, ink.woodTop, x, y - 0.4, 0.11);
+				b.box(0.21, 0.1, 0.07, ink.steel, x, y - 0.03, 0.11);
+			} else if (i === 1 || i === 5) {
+				b.box(0.06, 0.3, 0.02, ink.steelLight, x, y - 0.55, 0.1);
+				b.cyl(0.035, 0.03, 0.18, i === 1 ? ink.orange : ink.red, x, y - 0.25, 0.11, 7);
+			} else if (i === 2) {
+				b.box(0.16, 0.6, 0.02, ink.steelLight, x, y - 0.75, 0.1);
+				b.box(0.15, 0.17, 0.04, ink.woodDark, x, y - 0.15, 0.105);
+			} else if (i === 3) {
+				b.ring(0.11, 0.025, ink.steel, x, y - 0.12, 0.1);
+				b.box(0.05, 0.36, 0.03, ink.steel, x, y - 0.58, 0.1);
+			} else {
+				b.box(0.03, 0.62, 0.03, ink.gold, x, y - 0.62, 0.1);
+				b.box(0.24, 0.03, 0.03, ink.gold, x, y - 0.62, 0.1);
+			}
 		}
-	}
-	for (const y of [1.65, 2.3]) {
-		back.box(1.9, 0.06, 0.36, ink.woodTop, 3.35, y, wz + 0.2);
-		for (const s of [-0.8, 0.8])
-			back.box(0.05, 0.2, 0.26, ink.woodDark, 3.35 + s, y - 0.2, wz + 0.15);
-		clutter(back, 2.5, 4.2, y + 0.06, wz + 0.2, 0.45);
-	}
-
-	// Left wall: blueprint, portrait, notes, clock and a second cupboard
-	cupboard(left, wx + 0.3, 3.2, quarter, 1.15, 2.4);
-	frame(left, wx, 2.35, -0.05, quarter, 1.7, 1.15, '#22557f', () => {
-		// Plans for a treehouse
-		for (const [x, y, w, h] of [
-			[-0.25, -0.35, 0.03, 0.3],
-			[0.25, -0.35, 0.03, 0.3],
-			[0, -0.08, 0.62, 0.03],
-			[-0.2, 0.05, 0.03, 0.2],
-			[0.2, 0.05, 0.03, 0.2],
-			[0, 0.22, 0.6, 0.03],
-			[0.6, 0, 0.2, 0.02],
-			[0.6, 0.1, 0.2, 0.02],
-			[0.6, 0.2, 0.14, 0.02],
-			[-0.6, -0.2, 0.2, 0.02],
-			[-0.6, -0.1, 0.2, 0.02]
-		])
-			left.box(w, h, 0.02, '#cfe9f5', x, y - h / 2, 0.06);
 	});
-	frame(left, wx, 2.45, 1.55, quarter, 0.75, 0.95, '#e6cf9c', () =>
-		portrait(left, '#6b4630', ink.orange)
-	);
-	left.box(0.02, 0.45, 0.32, ink.paper, wx + 0.02, 1.55, -1.25);
-	for (let i = 0; i < 5; i++)
-		left.box(0.01, 0.02, 0.2, ink.steel, wx + 0.035, 1.9 - i * 0.065, -1.25);
-	left.cyl(0.24, 0.24, 0.06, ink.woodTop, wx + 0.04, 2.6, -1.3, 16, [0, 0, quarter]);
-	left.cyl(0.19, 0.19, 0.07, ink.paper, wx + 0.05, 2.595, -1.3, 16, [0, 0, quarter]);
-	left.box(0.02, 0.14, 0.02, ink.dark, wx + 0.1, 2.63, -1.3);
-	left.box(0.02, 0.02, 0.1, ink.dark, wx + 0.1, 2.62, -1.26);
+
+	// Along the left: a second cupboard, and plans for a treehouse over the drawing desk
+	cupboard(b, wx + 0.3, 3.2, quarter, 1.15, 2.2);
+	stand(b, wx, 0.55, quarter, 2.7, 2.6, () => {
+		frame(b, -0.45, 2.3, 0.04, 0, 1.6, 1.1, '#22557f', () => {
+			for (const [x, y, w, h] of [
+				[-0.25, -0.35, 0.03, 0.3],
+				[0.25, -0.35, 0.03, 0.3],
+				[0, -0.08, 0.62, 0.03],
+				[-0.2, 0.05, 0.03, 0.2],
+				[0.2, 0.05, 0.03, 0.2],
+				[0, 0.22, 0.6, 0.03],
+				[0.55, 0, 0.2, 0.02],
+				[0.55, 0.1, 0.2, 0.02],
+				[0.55, 0.2, 0.14, 0.02],
+				[-0.55, -0.2, 0.2, 0.02],
+				[-0.55, -0.1, 0.2, 0.02]
+			])
+				b.box(w, h, 0.02, '#cfe9f5', x, y - h / 2, 0.06);
+		});
+		frame(b, 0.85, 2.25, 0.04, 0, 0.75, 0.95, '#e6cf9c', () => portrait(b, '#6b4630', ink.orange));
+	});
+	// A clock on a post
+	b.at(-4.6, 0, -3.2, 0.785, () => {
+		b.cyl(0.06, 0.09, 2.5, ink.wood, 0, 0, 0, 8);
+		b.cyl(0.32, 0.32, 0.14, ink.woodTop, 0, 2.7, 0, 18, [quarter, 0, 0]);
+		b.cyl(0.26, 0.26, 0.17, ink.paper, 0, 2.685, 0, 18, [quarter, 0, 0]);
+		b.box(0.025, 0.18, 0.2, ink.dark, 0, 2.75, 0);
+		b.box(0.13, 0.025, 0.2, ink.dark, 0.05, 2.75, 0);
+	});
 	desk(b, wx + 0.48, 0.55, quarter, 2.6, () => {
 		// Plans, a screen and pots of brushes
 		b.box(0.8, 0.012, 0.5, '#dbe9ee', -0.2, 0, 0.1, [0, 0.1, 0]);
@@ -286,39 +292,51 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 	barrel(b, 3.8, 3.55);
 	crate(b, 4.4, -1.2, 0.6);
 	crate(b, 4.4, -1.2, 0.42, 0.79, 0.4);
-	tools.bucket(b, -0.65, 3.4, FLOOR);
+	tools.bucket(b, -1.75, 3.45, FLOOR);
 	for (const [x, z, r, y] of [
 		[-0.35, -0.02, 0.15, 0],
 		[-0.3, 0.3, 0.1, 0],
 		[-0.3, 0.12, 0.28, 0.07]
 	])
-		b.at(x + 0.2, FLOOR + y, z + 0.2, r, () => slab(b, 1.5, 0.07, 0.27, 0, 0, 0, ink.woodTop));
-	for (let i = 0; i < 5; i++)
-		back.box(
-			0.13,
-			2.1 + (i % 3) * 0.2,
-			0.05,
-			i % 2 ? ink.woodTop : ink.woodLight,
-			1.75 + i * 0.16,
-			FLOOR,
-			wz + 0.22 - (i % 2) * 0.05,
-			[-0.06, 0, 0]
+		b.at(4.35 + z, FLOOR + y, 2.1 - x, quarter + r * 0.4, () =>
+			slab(b, 1.5, 0.07, 0.27, 0, 0, 0, ink.woodTop)
 		);
-	b.at(3.3, FLOOR, 0.35, 0.6, () => {
+	// Boards waiting beside the desk
+	for (let i = 0; i < 5; i++)
+		b.box(
+			0.05,
+			2 + (i % 3) * 0.2,
+			0.13,
+			i % 2 ? ink.woodTop : ink.woodLight,
+			-0.95 + (i % 2) * 0.05,
+			FLOOR,
+			wz + 0.05 + i * 0.15,
+			[0, 0, 0.06]
+		);
+	b.at(3.35, FLOOR, 3.3, 0.6, () => {
 		b.box(0.55, 0.26, 0.28, ink.red, 0, 0, 0);
 		b.box(0.5, 0.03, 0.04, ink.dark, 0, 0.38, 0);
 		for (const s of [-1, 1]) b.box(0.04, 0.14, 0.04, ink.dark, s * 0.22, 0.26, 0);
 		b.box(0.1, 0.06, 0.02, ink.gold, 0, 0.16, 0.15);
 	});
-	potted(b, 0.55, FLOOR, -3.45, 1.1);
-	potted(b, -4.45, FLOOR, -2.6, 0.9, ink.steelLight);
+	potted(b, 1.05, FLOOR, -2.9, 0.9);
+	potted(b, -4.45, FLOOR, -1.0, 0.8, ink.steelLight);
 
-	// Lanterns on a beam
-	b.box(0.13, 0.13, 8, ink.woodTop, 0.6, WALL + FLOOR, 0);
-	for (const z of [-1.7, 1.7]) lantern(b, glow, 0.6, WALL + FLOOR, z, 0.35);
-	// Chimney
-	back.box(0.7, 4.6, 0.6, ink.stoneDark, -4.4, 0, -4.45);
-	back.box(0.84, 0.18, 0.74, ink.stone, -4.4, 4.6, -4.45);
+	// Lanterns on poles, and strings of lights along the back
+	const [px, pz] = [HALF_W + 0.35, HALF_D + 0.35];
+	lampPost(b, glow, px, pz, Math.PI * 1.25);
+	lampPost(b, glow, -px, pz, 2.36, 3.3);
+	lampPost(b, glow, px, -pz, -0.79, 3.3);
+	b.cyl(0.05, 0.08, 3.4, ink.bamboo, -px, 0, -pz, 7);
+	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.55, 17);
+	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.5, 15);
+	// The forge and its chimney
+	b.box(1.1, 0.8, 0.9, ink.stoneDark, -2.9, 0, -5);
+	b.box(1.2, 0.1, 1, ink.stone, -2.9, 0.8, -5);
+	b.cyl(0.24, 0.42, 1.7, ink.stoneDark, -2.9, 0.9, -5.05, 6);
+	b.cyl(0.32, 0.32, 0.14, ink.stone, -2.9, 2.6, -5.05, 6);
+	glow.box(0.5, 0.36, 0.04, '#ff9a3d', -2.9, 0.22, -5.46);
+	glow.box(0.04, 0.36, 0.42, '#ff9a3d', -2.34, 0.22, -5);
 
 	const { x: X, z: Z } = WORKSHOP;
 	const y = FLOOR;
@@ -327,7 +345,7 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 	const judge = crowd.monkey({ fur: '#8c5230', top: '#b8434a', glasses: true });
 	judge.place(X + ax + 1.45, y, Z + az, -Math.PI / 2);
 	judge.hang('box', judge.hands[1], ink.paper, [0.16, 0.22, 0.02], [0, -0.05, 0.05]);
-	const counter = crowd.monkey({ fur: '#3f3a3a', face: '#c99c78', top: ink.leaf });
+	const counter = crowd.monkey({ fur: '#3f3a3a', face: '#eba578', top: ink.leaf });
 	counter.place(X + 2.75, y, Z - 0.88, Math.PI);
 	const coin = counter.hang('disc', counter.hands[1], ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
 
@@ -343,12 +361,12 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 
 	const hammerer = crowd.monkey({
 		fur: '#c07a3a',
-		face: '#f0cfa8',
+		face: '#ffc79c',
 		top: ink.steelLight,
 		cap: ink.gold,
 		hard: true
 	});
-	hammerer.place(X + hx - 1.35, y, Z + hz + 0.35, Math.PI / 2);
+	hammerer.place(X + hx + 1.35, y, Z + hz + 0.35, -Math.PI / 2);
 	hammerer.hang('box', hammerer.hands[1], ink.woodDark, [0.05, 0.05, 0.46], [0, 0, 0.18]);
 	hammerer.hang('box', hammerer.hands[1], ink.steel, [0.1, 0.24, 0.12], [0, 0, 0.4]);
 	const climber = crowd.monkey({ fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
@@ -366,14 +384,8 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 	);
 
 	const smoke = [0, 1, 2, 3].map(() => crowd.loose('ball', '#9fd0dc'));
-	const roof = slidingRoof(m);
-	roof.position.set(X, FLOOR + WALL + 0.16, Z);
 
 	return {
-		roof(open: number) {
-			roof.position.x = X - open * HALF_W * 1.5;
-		},
-		objects: [roof],
 		animate(t: number) {
 			const think = Math.sin(t * 0.9);
 			player.reach(1, -1.1 + Math.max(0, think) * -0.35, -0.4);
@@ -421,7 +433,7 @@ export function workshop(rooms: Rooms, crowd: Crowd, m: Materials) {
 
 			smoke.forEach((s, i) => {
 				const k = (t * 0.16 + i / 4) % 1;
-				s.position.set(X - 4.4 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 4.9 + k * 2.6, Z - 4.45);
+				s.position.set(X - 2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, Z - 5.05);
 				s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 + 0.001);
 			});
 		}
