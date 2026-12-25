@@ -1,38 +1,34 @@
-# create-svelte
+# Bored Ape's Ledger
 
-Everything you need to build a Svelte project, powered by [`create-svelte`](https://github.com/sveltejs/kit/tree/master/packages/create-svelte).
-
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
+My portfolio and notes, built with [SvelteKit](https://svelte.dev/docs/kit). Every page is built ahead of time into `build/`, so
+it can sit on any static host.
 
 ```bash
-# create a new project in the current directory
-npm create svelte@latest
-
-# create a new project in my-app
-npm create svelte@latest my-app
+npm install
+npm run dev      # local site that updates as you edit
+npm run check    # types
+npm run lint     # formatting and lint
+npm run build    # the finished site, in build/
+npm run preview  # look at the finished site
 ```
 
-## Developing
+If the site is served from a folder, as on GitHub Pages, build it with `BASE_PATH=/svelte-portfolio npm run build`.
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+## Add a project
 
-```bash
-npm run dev
+Add an entry to `src/lib/projects.ts` and a 1440 × 900 screenshot to `src/lib/assets/`.
 
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
+## Add a note
+
+Add a Markdown file to `src/notes/`. Its file name becomes its address, and it needs this header:
+
+```
+---
+title: The title
+kind: book
+date: 2026-01-31
+takeaway: The point in a sentence.
+---
 ```
 
-## Building
-
-To create a production version of your app:
-
-```bash
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://kit.svelte.dev/docs/adapters) for your target environment.
+`kind` is `book`, `lecture` or `other`. The build stops and names the file if something in the header is missing or wrong.
