@@ -28,20 +28,21 @@ async function open() {
 
 	const town = createTown({
 		canvas: $<HTMLCanvasElement>('#town'),
+		stage: $('#stage'),
+		corner: $('#dice'),
 		calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		insets() {
 			const panel = sections.find((s) => s.classList.contains('open'));
 			if (narrow.matches)
 				return panel
 					? { top: 40, right: 8, bottom: panel.offsetHeight + 8, left: 8 }
-					: { top: 140, right: 0, bottom: 64, left: 0 };
+					: { top: 120, right: 0, bottom: 40, left: 0 };
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
-				: { top: 40, right: 24, bottom: 16, left: 24 };
+				: { top: 16, right: 16, bottom: 8, left: 16 };
 		},
 		onPick(what) {
-			if (what === 'dice') rollDice();
-			else location.hash = what;
+			location.hash = what;
 		},
 		onHover(what) {
 			for (const s of document.querySelectorAll<HTMLElement>('.sign'))
@@ -62,7 +63,6 @@ async function open() {
 		const mood = town.roll();
 		root.style.setProperty('--sky', mood.sky);
 		$<HTMLMetaElement>('meta[name=theme-color]').content = mood.sky;
-		root.classList.toggle('night', mood.dark);
 		$('#mood').textContent = mood.name;
 	}
 	$('#dice').addEventListener('click', rollDice);
@@ -83,6 +83,8 @@ async function open() {
 	addEventListener('hashchange', route);
 	addEventListener('keydown', (e) => {
 		if (e.key === 'Escape' && root.dataset.place !== 'town') location.hash = 'town-square';
+		if (e.key === 'ArrowLeft') town.spin(-0.35);
+		if (e.key === 'ArrowRight') town.spin(0.35);
 	});
 	route();
 	Object.assign(window, { mindPalace: town });

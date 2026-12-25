@@ -5,20 +5,18 @@
 		<title>Avin's mind palace</title>
 		<meta
 			name="claude:search"
-			content="A personal site drawn as a small isometric island with two glass-roofed buildings: a workshop that holds projects and a library that holds notes. Visitors click a building to look inside and read what is there, drag to turn the island, and roll a dice to change the light."
+			content="A personal site drawn as a glowing night-time jungle island with two glass-roofed buildings full of monkeys: a workshop that holds projects and a library that holds notes. Visitors spin and zoom the island, tap a building to look inside and read, and press a macaw carrying a monkey with a glass ball of dice to change the colours."
 		/>
 		<meta
 			name="description"
-			content="Avin's projects and notes, kept in a small town: a workshop where things get built and a library where things get read."
+			content="Avin's projects and notes, kept on a small jungle island: a workshop where monkeys build things and a library where they read."
 		/>
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta name="theme-color" content="#b9c9b8" />
+		<meta name="theme-color" content="#071c33" />
 		<link rel="icon" href="./favicon.ico" />
 		<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 	</head>
 	<body>
-		<canvas id="town" aria-hidden="true"></canvas>
-
 		<header>
 			<h1><a href="#town-square">Avin's mind palace</a></h1>
 			<p>The workshop is where I build things. The library is where I read and take notes.</p>
@@ -28,7 +26,8 @@
 			</nav>
 		</header>
 
-		<div id="signs">
+		<div id="stage">
+			<canvas id="town" aria-hidden="true"></canvas>
 			<a class="sign" href="#workshop" data-place="workshop"
 				><span><strong>Workshop</strong> Projects</span></a
 			>
@@ -95,7 +94,7 @@
 			</section>
 		</main>
 
-		<button id="dice" type="button">Roll the dice</button>
+		<button id="dice" type="button"><span>Roll the dice</span></button>
 		<p id="mood" role="status"></p>
 
 		<script type="module" src="/src/main.ts"></script>

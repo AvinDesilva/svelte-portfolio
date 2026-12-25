@@ -1,6 +1,6 @@
 # Avin's mind palace
 
-A portfolio drawn as a small isometric town. The workshop holds projects and the library holds notes.
+A portfolio drawn as a small jungle island where monkeys do the work. The workshop holds projects and the library holds notes.
 
 ```
 npm install
@@ -22,7 +22,8 @@ npm run build    # type check, then a static site in build/
 
 The town is drawn with [three.js](https://threejs.org). Every shape is made in code, so there are no model files to
 download. Shapes that don't move are merged into one mesh per building, and all people share a few instanced meshes.
-The loop stops while the tab is hidden, and nothing moves by itself when the visitor asks for reduced motion.
+Shadows are drawn once, the loop runs at half speed until something is touched, and a phone that can't keep up gets
+fewer pixels. The loop stops while the tab is hidden, and nothing moves by itself when the visitor asks for reduced motion.
 
 ## Adding a project
 

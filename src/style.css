@@ -1,10 +1,11 @@
 :root {
-	--sky: #b9c9b8;
-	--ink: #1f2f27;
-	--paper: #fbf8f1;
-	--orange: #f39a2d;
-	--navy: #2c4468;
-	color-scheme: light;
+	--sky: #071c33;
+	--ink: #f4ecd2;
+	--panel: #0c2b45;
+	--sand: #ecdfae;
+	--deep: #071c33;
+	--orange: #ef9a34;
+	color-scheme: dark;
 }
 * {
 	box-sizing: border-box;
@@ -69,8 +70,8 @@ main {
 }
 section {
 	padding: 24px;
-	background: var(--paper);
-	color: #1f2f27;
+	background: var(--panel);
+	color: var(--ink);
 }
 article {
 	margin-top: 28px;
@@ -100,8 +101,7 @@ article h3 {
 	font-size: 1.25rem;
 	line-height: 1.35;
 }
-#town,
-#signs,
+#stage,
 #dice,
 #mood {
 	display: none;
@@ -112,18 +112,17 @@ article h3 {
 	height: 100dvh;
 	overflow: hidden;
 }
-.live #town {
-	position: fixed;
+#town {
+	position: absolute;
 	inset: 0;
-	display: block;
 	width: 100%;
 	height: 100%;
 	cursor: grab;
-	touch-action: none;
 }
 .live header {
 	position: fixed;
-	bottom: 62px;
+	z-index: 1;
+	bottom: 0;
 	left: 0;
 	pointer-events: none;
 	transition: opacity 0.25s;
@@ -144,18 +143,19 @@ article h3 {
 	position: static;
 	clip-path: none;
 }
-.night header {
-	color: #f3f0e4;
-}
 
-.live #signs {
+/* Touches here turn the island, so the browser must not scroll, zoom or select. */
+.live #stage {
 	position: fixed;
 	inset: 0;
 	display: block;
 	overflow: hidden;
-	pointer-events: none;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
 }
-#signs a {
+#stage a {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -164,51 +164,51 @@ article h3 {
 	text-decoration: none;
 	transition: opacity 0.25s;
 }
-#signs span {
+#stage span {
 	position: absolute;
 	bottom: 0;
 	left: 0;
 	display: block;
 	padding: 9px 16px 10px;
 	border-radius: 10px;
-	background: var(--paper);
-	color: #1f2f27;
+	background: var(--sand);
+	color: var(--deep);
 	line-height: 1.15;
 	white-space: nowrap;
 	transform: translateX(-50%);
 	pointer-events: auto;
 	transition: translate 0.2s;
 }
-#signs span::after {
+#stage span::after {
 	content: '';
 	position: absolute;
 	top: calc(100% - 1px);
 	left: 50%;
 	border: 8px solid transparent;
-	border-top-color: var(--paper);
+	border-top-color: var(--sand);
 	transform: translateX(-50%);
 }
-#signs strong {
+#stage strong {
 	display: block;
 	font-size: 1.3rem;
 	font-weight: 750;
 }
-#signs a:hover span,
-#signs a.near span,
-#signs a:focus-visible span {
+#stage a:hover span,
+#stage a.near span,
+#stage a:focus-visible span {
 	translate: 0 -4px;
 }
-#signs a:focus-visible {
+#stage a:focus-visible {
 	outline: none;
 }
-#signs a:focus-visible span {
+#stage a:focus-visible span {
 	outline: 3px solid var(--orange);
 }
-#signs .tag span {
+#stage .tag span {
 	background: var(--orange);
 	font-weight: 650;
 }
-#signs .tag span::after {
+#stage .tag span::after {
 	border-top-color: var(--orange);
 }
 [data-place='town'] .tag,
@@ -253,34 +253,47 @@ section h2 + p {
 	margin-top: 8px;
 }
 
+/* The bird, the monkey and the ball are drawn on the canvas behind this button. */
 .live #dice {
+	--size: clamp(150px, 17vw, 230px);
 	position: fixed;
-	bottom: max(16px, env(safe-area-inset-bottom, 0px));
-	left: clamp(16px, 3vw, 36px);
+	z-index: 1;
+	top: 8px;
+	right: 12px;
 	display: block;
-	min-height: 46px;
-	padding: 8px 18px;
+	width: var(--size);
+	height: var(--size);
+	padding: 0;
 	border: 0;
-	border-radius: 10px;
-	background: var(--ink);
-	color: var(--paper);
-	font: inherit;
-	font-weight: 650;
-	cursor: pointer;
-}
-.night #dice {
-	background: var(--paper);
+	background: none;
 	color: var(--ink);
+	font: inherit;
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+[data-place='workshop'] #dice,
+[data-place='library'] #dice {
+	right: calc(min(27rem, 46vw) + 12px);
+}
+#dice span {
+	position: absolute;
+	clip-path: inset(50%);
 }
 .live #mood {
 	position: fixed;
-	bottom: 26px;
-	left: clamp(172px, calc(3vw + 156px), 192px);
+	z-index: 1;
+	top: calc(clamp(150px, 17vw, 230px) + 6px);
+	right: 12px;
 	display: block;
+	width: clamp(150px, 17vw, 230px);
 	font-weight: 650;
+	text-align: center;
+	pointer-events: none;
 }
-.night #mood {
-	color: #f3f0e4;
+[data-place='workshop'] #mood,
+[data-place='library'] #mood {
+	display: none;
 }
 
 @media (max-width: 720px) {
@@ -291,25 +304,39 @@ section h2 + p {
 	.live header p {
 		max-width: 20rem;
 	}
-	#signs span {
+	#stage span {
 		padding: 7px 12px 8px;
 	}
-	#signs strong {
+	#stage strong {
 		font-size: 1.1rem;
 	}
 	.live section {
 		top: auto;
 		left: 0;
 		width: 100%;
-		height: 54dvh;
+		height: 50dvh;
 		border-radius: 16px 16px 0 0;
 		translate: 0 100%;
 	}
+	.live #dice {
+		--size: 138px;
+		top: auto;
+		right: 4px;
+		bottom: max(4px, env(safe-area-inset-bottom, 0px));
+	}
 	[data-place='workshop'] #dice,
-	[data-place='library'] #dice,
-	[data-place='workshop'] #mood,
-	[data-place='library'] #mood {
-		display: none;
+	[data-place='library'] #dice {
+		--size: 112px;
+		top: 4px;
+		right: 4px;
+		bottom: auto;
+	}
+	.live #mood {
+		top: auto;
+		right: auto;
+		bottom: 22px;
+		left: 16px;
+		width: auto;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
