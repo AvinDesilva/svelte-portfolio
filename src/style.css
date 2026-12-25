@@ -120,6 +120,9 @@ article h3 {
 	cursor: grab;
 }
 .live header {
+	text-shadow:
+		0 0 14px var(--sky),
+		0 0 4px var(--sky);
 	position: fixed;
 	z-index: 1;
 	bottom: 0;
@@ -187,6 +190,22 @@ article h3 {
 	border: 8px solid transparent;
 	border-top-color: var(--sand);
 	transform: translateX(-50%);
+}
+/* The two big signs hang on ropes from the underside of their islands. */
+#stage .sign span {
+	top: 22px;
+	bottom: auto;
+	text-align: center;
+}
+#stage .sign span::after {
+	top: auto;
+	bottom: 100%;
+	left: 16px;
+	right: 16px;
+	height: 30px;
+	border: solid var(--sand);
+	border-width: 0 2px;
+	transform: none;
 }
 #stage strong {
 	display: block;
@@ -304,10 +323,21 @@ section h2 + p {
 		bottom: auto;
 	}
 	.live header p {
-		max-width: 20rem;
+		max-width: 15.5rem;
 	}
 	#stage span {
 		padding: 7px 12px 8px;
+	}
+	/* Low and on one line, to fit between the two islands */
+	#stage .sign span {
+		top: 0;
+		display: flex;
+		align-items: baseline;
+		gap: 7px;
+		padding: 5px 12px 6px;
+	}
+	#stage .sign span::after {
+		height: 16px;
 	}
 	#stage strong {
 		font-size: 1.1rem;
@@ -320,26 +350,22 @@ section h2 + p {
 		border-radius: 16px 16px 0 0;
 		translate: 0 100%;
 	}
-	.live #dice {
-		--size: 138px;
-		top: auto;
-		right: 4px;
-		bottom: max(4px, env(safe-area-inset-bottom, 0px));
-	}
+	.live #dice,
 	[data-place='workshop'] #dice,
 	[data-place='library'] #dice {
-		--size: 112px;
-		top: 4px;
-		right: 4px;
-		bottom: auto;
+		--size: 116px;
+		top: max(4px, env(safe-area-inset-top, 0px));
+		right: 2px;
 	}
 	.live #mood {
-		top: auto;
-		right: auto;
-		bottom: 22px;
-		left: 16px;
-		width: auto;
+		top: 122px;
+		right: 2px;
+		width: 116px;
 	}
+}
+/* Nothing slides or fades while the page is still being set up. */
+.live:not(.settled) * {
+	transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
 	* {

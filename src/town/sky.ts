@@ -1,58 +1,110 @@
 import {
+	CanvasTexture,
 	Color,
-	InstancedMesh,
-	Matrix4,
-	Quaternion,
-	SphereGeometry,
-	Vector3,
-	type Material
+	Group,
+	Mesh,
+	MeshBasicMaterial,
+	PlaneGeometry,
+	SRGBColorSpace,
+	ShaderMaterial
 } from 'three';
 import { Batch, ink, seeded } from './kit';
 
-/** Height of the cloud tops below the islands. */
-export const CLOUDS = -9;
+/** The air behind everything: dark overhead, brighter towards the horizon below. */
+export function backdrop(high: Color, low: Color) {
+	const mesh = new Mesh(
+		new PlaneGeometry(2, 2),
+		new ShaderMaterial({
+			uniforms: { high: { value: high }, low: { value: low } },
+			vertexShader: `varying float up; void main() { up = uv.y; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+			// The grain is too fine to see, and keeps the gradient from showing as bands.
+			fragmentShader: `uniform vec3 high; uniform vec3 low; varying float up;
+				void main() {
+					float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+					gl_FragColor = vec4(mix(low, high, smoothstep(-0.1, 0.92, up)), 1.0);
+					#include <colorspace_fragment>
+					gl_FragColor.rgb += grain / 200.0;
+				}`,
+			depthTest: false,
+			depthWrite: false
+		})
+	);
+	mesh.frustumCulled = false;
+	mesh.renderOrder = -2;
+	return mesh;
+}
 
-/** A sea of clouds: groups of soft, flattened balls, all drawn at once. */
-export function clouds(material: Material) {
-	const rand = seeded(77);
-	const puffs: { at: Vector3; size: Vector3; color: Color }[] = [];
-	const banks = 86;
-	const tints = ['#5fa9cf', '#549fc8', '#6db4d6'];
-	const puff = (x: number, y: number, z: number, s: number, flat: number) =>
-		puffs.push({
-			at: new Vector3(x, y, z),
-			size: new Vector3(s * 1.15, s * flat, s),
-			color: new Color(tints[Math.floor(rand() * 3)])
-		});
-	for (let i = 0; i < banks; i++) {
-		const a = i * 2.39996 + rand() * 0.5;
-		const r = 47 * Math.sqrt((i + 0.4) / banks);
-		const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
-		const y = CLOUDS - 1.2 - rand() * 3.2;
-		const big = 0.8 + rand() * 0.75;
-		// A long flat bank with a heap of smaller puffs on it
-		const turn = rand() * 6;
-		const [cx, cz] = [Math.cos(turn), Math.sin(turn)];
-		for (let k = -2; k <= 2; k++) {
-			const s = big * (2 - Math.abs(k) * 0.42);
-			puff(x + cx * k * big * 1.7, y, z + cz * k * big * 1.7, s, 0.42);
-		}
-		for (let k = 0; k < 4; k++) {
-			const t = (rand() - 0.5) * 4.6 * big;
-			const side = (rand() - 0.5) * 1.6 * big;
-			const s = big * (0.65 + rand() * 0.55) * (1 - Math.abs(t) / (big * 7));
-			puff(x + cx * t - cz * side, y + big * 0.62, z + cz * t + cx * side, s, 0.8);
+/** Brushes one cirrus cloud: fine hairs that start together and curl away at one end. */
+function wisp(seed: number) {
+	const rand = seeded(seed);
+	const c = document.createElement('canvas');
+	c.width = 1024;
+	c.height = 256;
+	const g = c.getContext('2d')!;
+	g.lineCap = 'round';
+	for (let strand = 0; strand < 5; strand++) {
+		const y0 = 128 + (rand() - 0.5) * 70;
+		const x0 = 60 + rand() * 260;
+		const long = 380 + rand() * 300;
+		const curl = -30 - rand() * 60;
+		for (let i = 0; i < 60; i++) {
+			const off = (rand() + rand() - 1) * 22;
+			const from = x0 + rand() * long * 0.5;
+			const to = Math.min(1000, from + long * (0.25 + rand() * 0.5));
+			const y = (x: number) => {
+				const t = (x - x0) / long;
+				return y0 + off * (0.4 + t) + curl * t * t + Math.sin(t * 5 + strand) * 7;
+			};
+			const fade = g.createLinearGradient(from, 0, to, 0);
+			const strong = 0.03 + rand() * 0.09;
+			fade.addColorStop(0, 'rgba(255,255,255,0)');
+			fade.addColorStop(0.35, `rgba(255,255,255,${strong})`);
+			fade.addColorStop(1, 'rgba(255,255,255,0)');
+			g.strokeStyle = fade;
+			g.lineWidth = 1 + rand() * 7;
+			g.beginPath();
+			g.moveTo(from, y(from));
+			for (let k = 1; k <= 12; k++) {
+				const x = from + ((to - from) * k) / 12;
+				g.lineTo(x, y(x));
+			}
+			g.stroke();
 		}
 	}
-	const mesh = new InstancedMesh(new SphereGeometry(1, 16, 7), material, puffs.length);
-	const m = new Matrix4();
-	const q = new Quaternion();
-	puffs.forEach((p, i) => {
-		mesh.setMatrixAt(i, m.compose(p.at, q, p.size));
-		mesh.setColorAt(i, p.color);
-	});
-	mesh.frustumCulled = false;
-	return mesh;
+	const map = new CanvasTexture(c);
+	map.colorSpace = SRGBColorSpace;
+	map.anisotropy = 4;
+	return map;
+}
+
+/** A few thin cirrus clouds, far below the islands. All of them share `color`. */
+export function cirrus(color: Color) {
+	const group = new Group();
+	const maps = [wisp(3), wisp(8)];
+	const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+	for (const [i, [x, z, w, d, turn]] of [
+		[-19, -20, 26, 10, 0.75],
+		[7, -27, 30, 11, 0.9],
+		[25, -8, 24, 9, 0.7],
+		[-16, 15, 24, 9, 0.85],
+		[3, 5, 28, 10, 0.72],
+		[27, 17, 26, 10, 0.95]
+	].entries()) {
+		const material = new MeshBasicMaterial({
+			map: maps[i % 2],
+			transparent: true,
+			opacity: 0.8,
+			depthWrite: false
+		});
+		material.color = color;
+		const m = new Mesh(flat, material);
+		m.position.set(x, -10 - i * 0.2, z);
+		m.scale.set(w, 1, d);
+		m.rotation.y = turn;
+		m.renderOrder = -1;
+		group.add(m);
+	}
+	return group;
 }
 
 /** The balloon that carries the canoe. The canoe hangs at the origin. */

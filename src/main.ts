@@ -36,7 +36,7 @@ async function open() {
 			if (narrow.matches)
 				return panel
 					? { top: 40, right: 8, bottom: panel.offsetHeight + 8, left: 8 }
-					: { top: 120, right: 0, bottom: 40, left: 0 };
+					: { top: 140, right: 0, bottom: 20, left: 0 };
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
 				: { top: 16, right: 16, bottom: 8, left: 16 };
@@ -90,6 +90,8 @@ async function open() {
 		if (e.key === 'ArrowRight') town.spin(0.35);
 	});
 	route();
+	// From here on panels may slide. Before this they would slide out of view as the page opens.
+	requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('settled')));
 	Object.assign(window, { mindPalace: town });
 }
 

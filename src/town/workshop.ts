@@ -386,7 +386,8 @@ export function workshop(room: Room, crowd: Crowd) {
 	const smoke = [0, 1, 2, 3].map(() => crowd.loose('ball', '#9fd0dc'));
 
 	return {
-		animate(t: number) {
+		/** `smoking` is 0 until the fire is lit, then 1. */
+		animate(t: number, smoking = 1) {
 			const think = Math.sin(t * 0.9);
 			player.reach(1, -1.1 + Math.max(0, think) * -0.35, -0.4);
 			player.reach(0, -0.3, -2, 0.25);
@@ -434,7 +435,7 @@ export function workshop(room: Room, crowd: Crowd) {
 			smoke.forEach((s, i) => {
 				const k = (t * 0.16 + i / 4) % 1;
 				s.position.set(X - 2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, Z - 5.05);
-				s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 + 0.001);
+				s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 * smoking + 0.001);
 			});
 		}
 	};

@@ -16,7 +16,7 @@ npm run build    # type check, then a static site in build/
 | `src/main.ts`                        | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
 | `src/town/index.ts`                  | Camera, light, clicks, the rise when the page opens and the drawing loop.                      |
 | `src/town/land.ts`                   | Both islands, the rope bridges, stream and jungle, and the paths the walkers take.             |
-| `src/town/sky.ts`                    | Clouds and the balloon.                                                                        |
+| `src/town/sky.ts`                    | The sky's gradient, the cirrus clouds and the balloon.                                         |
 | `src/town/platform.ts`               | The floor and short wall with gaps, shared by both rooms.                                      |
 | `src/town/workshop.ts`, `library.ts` | What stands in each room and what its monkeys do.                                              |
 | `src/town/people.ts`                 | One monkey, with joints, and the crowd that draws them all together.                           |

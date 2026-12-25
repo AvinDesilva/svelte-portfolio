@@ -223,7 +223,7 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 			monkey.head.rotation.set(0.12, Math.sin(t * 0.8) * 0.25, 0);
 			crowd.update(t);
 
-			ball.position.set(0, -0.36, 0.72).applyEuler(flock.rotation).add(flock.position);
+			ball.position.set(0, -0.54, 0.74).applyEuler(flock.rotation).add(flock.position);
 			dice.forEach((d, i) => {
 				const spin = t * (5 + i) + i * 2.4;
 				const a = 2.4 * i + 0.5;

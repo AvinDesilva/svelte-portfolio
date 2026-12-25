@@ -44,7 +44,7 @@ import { library } from './library';
 import { Crowd } from './people';
 import { FLOOR } from './platform';
 import { createRider } from './rider';
-import { CLOUDS, balloon, clouds } from './sky';
+import { backdrop, balloon, cirrus } from './sky';
 import { createWalkers } from './walkers';
 import { benches, workshop } from './workshop';
 
@@ -52,8 +52,10 @@ export type Place = 'town' | 'workshop' | 'library';
 
 interface Mood {
 	name: string;
-	/** The air and the page behind everything. */
+	/** The air overhead, and the page behind everything. */
 	sky: string;
+	/** The brighter air towards the horizon. */
+	low: string;
 	/** How far the blues of islands and clouds are turned around the colour wheel, in degrees. */
 	hue: number;
 	sun: string;
@@ -68,6 +70,7 @@ export const moods: Mood[] = [
 	{
 		name: 'Moonlight',
 		sky: '#071c33',
+		low: '#2a7299',
 		hue: 0,
 		sun: '#d3e9ff',
 		sunPower: 1.75,
@@ -78,6 +81,7 @@ export const moods: Mood[] = [
 	{
 		name: 'Orchid',
 		sky: '#1f0f38',
+		low: '#8b5299',
 		hue: 78,
 		sun: '#ffdcf6',
 		sunPower: 1.8,
@@ -88,6 +92,7 @@ export const moods: Mood[] = [
 	{
 		name: 'Rainforest',
 		sky: '#06281f',
+		low: '#33896c',
 		hue: -52,
 		sun: '#f4ffd9',
 		sunPower: 1.8,
@@ -98,6 +103,7 @@ export const moods: Mood[] = [
 	{
 		name: 'Ember',
 		sky: '#33101c',
+		low: '#b85c48',
 		hue: 152,
 		sun: '#ffd9ba',
 		sunPower: 1.9,
@@ -108,6 +114,7 @@ export const moods: Mood[] = [
 	{
 		name: 'Daybreak',
 		sky: '#17627a',
+		low: '#32839a',
 		hue: -14,
 		sun: '#fff1d2',
 		sunPower: 2.6,
@@ -119,7 +126,7 @@ export const moods: Mood[] = [
 
 /** What the camera fits on screen: a point to centre on, and how much width and height to show. */
 const views: Record<Place | 'tall', { at: Vector3; w: number; h: number; turn: number }> = {
-	town: { at: new Vector3(0, -0.3, 0), w: 37, h: 26.5, turn: 0 },
+	town: { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, turn: 0 },
 	// On a phone the islands are turned, so they stack instead of floating side by side.
 	tall: { at: new Vector3(0, -0.6, 0), w: 21, h: 34, turn: 0.7 },
 	workshop: { at: WORKSHOP.clone().setY(0.9), w: 13.6, h: 11, turn: 0 },
@@ -165,28 +172,32 @@ export function createTown(o: Options) {
 
 	const scene = new Scene();
 	const sky = new Color(moods[0].sky);
-	scene.background = sky;
+	const low = new Color(moods[0].low);
+	const wisps = new Color();
+	scene.add(backdrop(sky, low));
 
 	const hue = { value: 0 };
 	const grown = { value: 0 };
-	const cloudSky = { value: sky };
 	const spot = (v: Vector3) => `vec2(${v.x.toFixed(2)}, ${v.z.toFixed(2)})`;
 	/** Small additions to three's own materials. */
 	const dress = <T extends Material>(
 		material: T,
-		look: { hue?: boolean; grow?: boolean; bridge?: boolean; cloud?: boolean }
+		look: { hue?: boolean; grow?: boolean; bridge?: boolean; fall?: boolean }
 	) => {
 		material.customProgramCacheKey = () => JSON.stringify(look);
 		material.onBeforeCompile = (shader) => {
-			Object.assign(shader.uniforms, { hue, grown, loads: { value: loads }, cloudSky });
+			Object.assign(shader.uniforms, { hue, grown, loads: { value: loads } });
 			let vertex = '';
 			// Whatever stands on the ground comes up out of it, from the middle of each island outwards.
 			if (look.grow)
 				vertex += `
 				if (transformed.y > 0.06) {
-					float late = min(distance(position.xz, ${spot(WORKSHOP)}), distance(position.xz, ${spot(LIBRARY)}));
-					float k = clamp((grown - late * 0.1) / 0.9, 0.0, 1.0) - 1.0;
-					transformed.y = max(-0.3, transformed.y + (2.0 * k * k * k + k * k) * 7.0);
+					vec2 middle = position.x < 0.0 ? ${spot(WORKSHOP)} : ${spot(LIBRARY)};
+					float k = clamp((grown - distance(position.xz, middle) * 0.1) / 0.9, 0.0, 1.0) - 1.0;
+					float under = 2.0 * k * k * k + k * k;
+					transformed.y = max(-0.3, transformed.y + under * 7.0);
+					// Still inside the island until then, so nothing sticks out over the cliff.
+					transformed.xz = mix(transformed.xz, middle, max(0.0, -under) * 0.3);
 				}`;
 			if (look.bridge)
 				vertex += `
@@ -196,16 +207,16 @@ export function createTown(o: Options) {
 					weight += exp(-dot(away, away) / 1.6);
 				}
 				transformed.y -= min(weight, 1.6) * ${DIP.toFixed(2)} * max(0.0, 1.0 - position.x * position.x / 16.0);`;
-			if (look.cloud) vertex += `\nheight = (instanceMatrix * vec4(position, 1.0)).y;`;
+			if (look.fall) vertex += `\nheight = position.y;`;
 			shader.vertexShader = shader.vertexShader
 				.replace(
 					'#include <common>',
-					`#include <common>\nuniform float grown;\nuniform vec3 loads[${loads.length}];\n${look.cloud ? 'varying float height;' : ''}`
+					`#include <common>\nuniform float grown;\nuniform vec3 loads[${loads.length}];\n${look.fall ? 'varying float height;' : ''}`
 				)
 				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
 			shader.fragmentShader = shader.fragmentShader.replace(
 				'#include <common>',
-				`#include <common>\nuniform float hue;\nuniform vec3 cloudSky;\n${look.cloud ? 'varying float height;' : ''}`
+				`#include <common>\nuniform float hue;\n${look.fall ? 'varying float height;' : ''}`
 			);
 			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
 			if (look.hue)
@@ -219,12 +230,12 @@ export function createTown(o: Options) {
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
 				);
-			// Clouds fade into the dark towards their foot.
-			if (look.cloud)
+			// The waterfall thins out into the air.
+			if (look.fall)
 				shader.fragmentShader = shader.fragmentShader.replace(
 					'#include <opaque_fragment>',
-					`outgoingLight = mix(cloudSky, outgoingLight, smoothstep(${(CLOUDS - 5.5).toFixed(1)}, ${(CLOUDS + 1.5).toFixed(1)}, height) * 0.8);
-					#include <opaque_fragment>`
+					`#include <opaque_fragment>
+					gl_FragColor.a = smoothstep(-8.8, -2.5, height);`
 				);
 		};
 		return material;
@@ -236,7 +247,8 @@ export function createTown(o: Options) {
 	const built = dress(lit(), { grow: true });
 	const glowing = dress(bright(), { grow: true });
 	const loose = dress(lit(), { hue: true });
-	const water = dress(bright(), { hue: true });
+	const water = dress(bright(), { hue: true, fall: true });
+	water.transparent = true;
 	const planks = dress(lit(), { bridge: true });
 	const fur = new MeshLambertMaterial();
 
@@ -249,8 +261,8 @@ export function createTown(o: Options) {
 		risers.push({ group, from, long });
 		return group;
 	};
-	const cloudBank = clouds(dress(new MeshLambertMaterial(), { hue: true, cloud: true }));
-	riser(0, 1.5).add(cloudBank);
+	const clouds = cirrus(wisps);
+	riser(0, 1.5).add(clouds);
 
 	const island = (
 		c: Vector3,
@@ -425,6 +437,20 @@ export function createTown(o: Options) {
 
 	const rider = createRider(solid, fur);
 	const cornerBox = { x: 0, y: 0, size: 0 };
+	/** Extra wing beats for the climb. */
+	let beats = 0;
+	/** Where the bird is while everything rises: it climbs from below, swings out and settles in its corner. */
+	const flight = () => {
+		const k = clamp((rise - 0.5) / 3, 0, 1);
+		const left = (1 - k) ** 2;
+		const { x, y, size } = cornerBox;
+		rider.scene.rotation.z = -0.32 * Math.sin(Math.PI * Math.min(1, k * 1.1)) * (1 - k * 0.3);
+		return {
+			x: x - (x - width * 0.12) * left * (1 + k * 0.8),
+			y: y + (height + size * 0.3 - y) * (1 - k) ** 1.5 + Math.sin(k * Math.PI * 3) * 14 * (1 - k),
+			size
+		};
+	};
 
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
 	const eye = { x: 0, y: 0, z: 0, scale: 1, cx: 0, cy: 0, turn: 0, tilt: TILT };
@@ -486,7 +512,7 @@ export function createTown(o: Options) {
 	};
 
 	const animate = (t: number) => {
-		shop.animate(t);
+		shop.animate(t, clamp(rise - 2.8, 0, 1));
 		books.animate(t);
 
 		walk(t);
@@ -556,8 +582,7 @@ export function createTown(o: Options) {
 			);
 		});
 		flies.instanceMatrix.needsUpdate = true;
-		cloudBank.rotation.y = t * 0.006;
-		cloudBank.position.y = Math.sin(t * 0.35) * 0.3;
+		clouds.position.set(Math.sin(t * 0.03) * 4, Math.sin(t * 0.35) * 0.3, -Math.sin(t * 0.03) * 4);
 		crowd.all.forEach((one, i) =>
 			one.root.scale.setScalar(
 				sizes[i] * Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2))
@@ -576,6 +601,8 @@ export function createTown(o: Options) {
 	const paint = (blend: number) => {
 		const g = moods[mood];
 		sky.lerp(scratch.c.set(g.sky), blend);
+		low.lerp(scratch.c.set(g.low), blend);
+		wisps.set('#ffffff').lerp(low, 0.35);
 		sun.color.lerp(scratch.c.set(g.sun), blend);
 		fill.color.lerp(scratch.c.set(g.fill), blend);
 		sun.intensity += (g.sunPower - sun.intensity) * blend;
@@ -609,10 +636,12 @@ export function createTown(o: Options) {
 		animate(clock);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
+		renderer.clear();
 		renderer.render(scene, camera);
 		if (cornerBox.size) {
-			rider.animate(clock, step);
-			const { x, y, size } = cornerBox;
+			if (rise < RISEN) beats += step * 0.8;
+			rider.animate(clock + beats, step);
+			const { x, y, size } = flight();
 			renderer.setViewport(x, height - y - size, size, size);
 			renderer.setScissor(x, height - y - size, size, size);
 			renderer.setScissorTest(true);
@@ -851,8 +880,8 @@ export function createTown(o: Options) {
 			wake();
 		},
 		signs: {
-			workshop: [WORKSHOP.x, 3.7, WORKSHOP.z] as [number, number, number],
-			library: [LIBRARY.x, 3.7, LIBRARY.z] as [number, number, number]
+			workshop: [WORKSHOP.x, -7.4, WORKSHOP.z] as [number, number, number],
+			library: [LIBRARY.x + 1.3, -7.4, LIBRARY.z - 1.3] as [number, number, number]
 		},
 		benches,
 		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */
