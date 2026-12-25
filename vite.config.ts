@@ -12,7 +12,8 @@ export default defineConfig({
 			},
 
 			// Every page is built ahead of time, so the site can sit on any static host.
-			adapter: adapter(),
+			// GitHub Pages shows 404.html for any address that doesn't exist.
+			adapter: adapter({ fallback: '404.html' }),
 			paths: {
 				// Set BASE_PATH to /svelte-portfolio if it's served from a folder, as on GitHub Pages.
 				base: (process.env.BASE_PATH ?? '') as '' | `/${string}`

@@ -12,7 +12,10 @@ npm run build    # the finished site, in build/
 npm run preview  # look at the finished site
 ```
 
-If the site is served from a folder, as on GitHub Pages, build it with `BASE_PATH=/svelte-portfolio npm run build`.
+## Publishing
+
+Every change to `main` is published to GitHub Pages by `.github/workflows/site.yml`. It works out whether the site sits at
+`/svelte-portfolio` or on its own domain. To build for the folder by hand, run `BASE_PATH=/svelte-portfolio npm run build`.
 
 ## Add a project
 
