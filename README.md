@@ -31,6 +31,7 @@ fewer pixels. The loop stops while the tab is hidden, and nothing moves by itsel
 
 ## Adding a project
 
-1. Add an `<article id="my-project">` to the workshop in `index.html`.
-2. Build its bench in `src/town/workshop.ts` and add the bench's position to `benches`.
+1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above.
+2. Build its bench in `src/town/workshop.ts` and add it to `benches`: where its label
+   floats, and the point the camera centres on.
 3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

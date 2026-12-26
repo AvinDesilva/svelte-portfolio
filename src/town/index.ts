@@ -135,13 +135,27 @@ export const moods: Mood[] = [
 ];
 
 /** What the camera fits on screen: a point to centre on, and how much width and height to show. */
-const views: Record<Place | 'tall', { at: Vector3; w: number; h: number; turn: number }> = {
+interface View {
+	at: Vector3;
+	w: number;
+	h: number;
+	turn: number;
+}
+const views: Record<Place | 'tall', View> = {
 	town: { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, turn: 0 },
 	// On a phone the islands are turned, so they stack instead of floating side by side.
 	tall: { at: new Vector3(0.1, -0.6, -0.6), w: 24.3, h: 33.5, turn: 0.62 },
 	workshop: { at: WORKSHOP.clone().setY(0.9), w: 13.6, h: 11, turn: 0 },
 	library: { at: LIBRARY.clone().setY(0.9), w: 13.6, h: 11, turn: 0 }
 };
+
+/** A close look at one bench. */
+const closeUps = Object.fromEntries(
+	Object.entries(benches).map(([id, { look }]): [string, View] => [
+		id,
+		{ at: new Vector3(...look), w: 6, h: 4.9, turn: 0 }
+	])
+);
 
 export interface Options {
 	canvas: HTMLCanvasElement;
@@ -493,6 +507,10 @@ export function createTown(o: Options) {
 	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 };
 	let glide = 0;
 	let place: Place = 'town';
+	/** The project being looked at up close, if any. */
+	let item: string | null = null;
+	/** The balloon boat shrinks away while an island is open, so it never floats in front of a close look. */
+	let boat = 1;
 	let hovered: string | null = null;
 	let mood = 0;
 	/** Seconds since things began to rise. */
@@ -516,7 +534,7 @@ export function createTown(o: Options) {
 		const i = o.insets();
 		const w = width - i.left - i.right;
 		const h = height - i.top - i.bottom;
-		const view = views[place === 'town' && w < h ? 'tall' : place];
+		const view = (item && closeUps[item]) || views[place === 'town' && w < h ? 'tall' : place];
 		return {
 			x: view.at.x,
 			y: view.at.y,
@@ -573,6 +591,7 @@ export function createTown(o: Options) {
 		// Drifting the same way as the clouds
 		sail(canoe, t);
 		canoe.position.y -= (1 - settle((rise - 1.6) / 2, 0)) * 26;
+		canoe.scale.multiplyScalar(Math.max(0.0001, boat));
 		envelope.position.copy(canoe.position);
 		envelope.rotation.copy(canoe.rotation);
 		envelope.scale.copy(canoe.scale);
@@ -658,6 +677,7 @@ export function createTown(o: Options) {
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : fingers.size ? 1 : blend);
 		aim();
+		boat += ((place === 'town' ? 1 : 0) - boat) * blend;
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		if (rise < RISEN) {
 			rise = Math.min(RISEN, rise + dt);
@@ -890,8 +910,10 @@ export function createTown(o: Options) {
 	start();
 
 	return {
-		go(to: Place) {
+		/** Moves the camera to an island, or to one project on it. */
+		go(to: Place, id: string | null = null) {
 			place = to;
+			item = id;
 			glide = 0;
 			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });
 			// Come back the short way round.

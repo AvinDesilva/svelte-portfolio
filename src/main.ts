@@ -58,7 +58,7 @@ async function open() {
 		a.addEventListener('pointerleave', () => town.hover(null));
 	}
 	for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
-		town.label(tag, town.benches[tag.dataset.bench!]);
+		town.label(tag, town.benches[tag.dataset.bench!].label);
 
 	function rollDice() {
 		const mood = town.roll();
@@ -69,21 +69,31 @@ async function open() {
 	$('#dice').addEventListener('click', rollDice);
 
 	let first = true;
+	let before: HTMLElement | null = null;
 	function route() {
 		const { place, item } = whereTo();
 		root.dataset.place = place;
-		for (const s of sections) s.classList.toggle('open', s.id === place);
-		town.go(place);
+		root.classList.toggle('close-up', !!item);
+		for (const s of sections) {
+			s.classList.toggle('open', s.id === place);
+			for (const a of s.querySelectorAll('article')) a.classList.toggle('shown', a === item);
+		}
+		town.go(place, item?.id);
 		window.scrollTo(0, 0);
 		const section = sections.find((s) => s.id === place);
-		if (section && item) section.scrollTo({ top: item.offsetTop - 16 });
-		else section?.scrollTo({ top: 0 });
-		if (!first) section?.focus({ preventScroll: true });
+		section?.scrollTo({ top: 0 });
+		// Back in the list, the keyboard goes on from the item that was open.
+		const from = before && section?.querySelector<HTMLElement>(`.list a[href="#${before.id}"]`);
+		if (!first) (item ?? from ?? section)?.focus({ preventScroll: true });
+		before = item;
 		first = false;
 	}
 	addEventListener('hashchange', route);
 	addEventListener('keydown', (e) => {
-		if (e.key === 'Escape' && root.dataset.place !== 'town') location.hash = 'town-square';
+		if (e.key === 'Escape') {
+			const { place, item } = whereTo();
+			if (place !== 'town') location.hash = item ? place : 'town-square';
+		}
 		if (e.key === 'ArrowLeft') town.spin(-0.35);
 		if (e.key === 'ArrowRight') town.spin(0.35);
 	});

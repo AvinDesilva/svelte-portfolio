@@ -21,10 +21,18 @@ import { WORKSHOP } from './land';
 import type { Crowd } from './people';
 import { potted } from './plants';
 
-/** Where each project's bench stands, for its label. */
-export const benches: Record<string, [number, number, number]> = {
-	'battle-review': [WORKSHOP.x - 2.2, 2.7, WORKSHOP.z - 1.2],
-	'tup-calculator': [WORKSHOP.x + 2.7, 2.9, WORKSHOP.z - 2]
+type Spot = [number, number, number];
+
+/** Each project's bench: where its label floats, and the point the camera centres on for a close look. */
+export const benches: Record<string, { label: Spot; look: Spot }> = {
+	'battle-review': {
+		label: [WORKSHOP.x - 2.2, 2.7, WORKSHOP.z - 1.2],
+		look: [WORKSHOP.x - 1.9, 1.1, WORKSHOP.z - 1.05]
+	},
+	'tup-calculator': {
+		label: [WORKSHOP.x + 2.7, 2.9, WORKSHOP.z - 2],
+		look: [WORKSHOP.x + 2.9, 1.2, WORKSHOP.z - 2]
+	}
 };
 
 export function workshop(room: Room, crowd: Crowd) {
