@@ -132,6 +132,8 @@ export class Monkey extends Creature {
 	/** Where the tail and the ears should go to be out of someone's way, and how far they have got. */
 	private dodging = { tail: 0, ears: [0, 0] };
 	private swung = 0;
+	/** How far the body has turned from the way it faces at its work. The tail stays where it was. */
+	twist = 0;
 	/** How far the tail may swing to each side here. */
 	private range = ASIDE;
 	private folded = [0, 0];
@@ -271,8 +273,8 @@ export class Monkey extends Creature {
 			this.swung += (aside - this.swung) * near;
 			for (const k of [0, 1] as const)
 				this.folded[k] += (this.dodging.ears[k] - this.folded[k]) * near;
-			this.tail.rotation.y =
-				this.swung + Math.sin(t * 1.6 + i * 1.7) * still * (1 - Math.abs(this.swung) * 0.6);
+			const sway = Math.sin(t * 1.6 + i * 1.7) * still * (1 - Math.abs(this.swung) * 0.6);
+			this.tail.rotation.y = Math.max(-1.8, Math.min(1.8, this.swung + sway - this.twist));
 			// A blink every few seconds, each monkey in its own time
 			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
 			this.shut(Math.max(this.drowsy, blink));

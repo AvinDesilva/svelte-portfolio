@@ -18,6 +18,8 @@ const WATCHED = 300;
 /** Furthest that a head may get from one picture to the next, and longest that a monkey may be bored, in seconds. */
 const LEAP = 0.14;
 const BORED = 420;
+/** Furthest apart that two may stand to talk, how fast a hand may move meanwhile, and longest without any talk. */
+const TALK = { apart: 2.6, hand: 9, quiet: 420 };
 /** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
 const TAIL = { gap: 0.055, head: 0.42 };
 
@@ -302,6 +304,9 @@ try {
 		const places = residents.map(() => ({ x: 0, z: 0, facing: 0 }));
 		const used = new Set();
 		const trips = new Set();
+		const talks = new Set();
+		let talked = 0;
+		let quiet = 0;
 		let swaps = 0;
 		let bored = 0;
 		let closest = Infinity;
@@ -314,6 +319,20 @@ try {
 				if (one.trip && !trips.has(one.trip)) {
 					trips.add(one.trip);
 					if (one.wants ?? one.next?.wants) swaps++;
+				}
+				if (one.talk) {
+					const { talk, with: other } = one.talk;
+					talks.add(talk);
+					quiet = Math.max(quiet, t - talked);
+					talked = t;
+					const together = other.talk?.talk === talk;
+					check(together, `${island.name}: ${names[i]} talks to no one at ${t.toFixed(1)}`);
+					const { x, z } = one.stays;
+					const apart = Math.hypot(x - other.stays.x, z - other.stays.z);
+					check(
+						apart < TALK.apart,
+						`${island.name}: two talk ${apart.toFixed(2)} apart at ${t.toFixed(1)}`
+					);
 				}
 				if (!one.trip) bored = Math.max(bored, t - one.until);
 				for (let j = 0; j < i; j++) {
@@ -333,6 +352,7 @@ try {
 			check(new Set(taken).size === taken.length, `${island.name}: two at one spot`);
 		};
 		let last = null;
+		const held = [];
 		let t = 2;
 		for (; t < WATCHED; t += 1 / 30) {
 			watch(t);
@@ -351,8 +371,18 @@ try {
 				);
 			});
 			last = heads;
+			residents.forEach(({ who, talk }, i) => {
+				const now = who.hands.map((hand) => hand.getWorldPosition(new Vector3()));
+				const fast = held[i] && Math.max(...now.map((p, k) => p.distanceTo(held[i][k]))) * 30;
+				check(
+					!talk || !fast || fast < TALK.hand,
+					`${island.name}: ${names[i]} swings a hand at ${fast?.toFixed(1)} a second at ${t.toFixed(1)}`
+				);
+				held[i] = now;
+			});
 		}
 		for (; t < LIFE; t += 0.25) watch(t);
+		check(quiet < TALK.quiet, `${island.name}: nobody talks for ${quiet.toFixed(0)} seconds`);
 		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
 		for (const { job } of crew.spots)
 			check(used.has(job.name), `${island.name}: nobody ever goes to ${job.name}`);
@@ -373,6 +403,8 @@ try {
 			monkeys: residents.length,
 			trips: trips.size,
 			'to a taken spot': swaps,
+			talks: talks.size,
+			'longest quiet': Math.round(quiet),
 			closest: +closest.toFixed(2),
 			'longest bored': Math.round(bored)
 		});

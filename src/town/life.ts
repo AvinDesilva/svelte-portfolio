@@ -1,11 +1,12 @@
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import type { Troop } from './crowd';
 import { smooth } from './ease';
-import { lasts, shuffled, turning, walked, wrap } from './gait';
+import { lasts, SHUFFLE, shuffled, turning, walked, wrap } from './gait';
 import { seeded } from './kit';
 import { floorAt } from './map';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
 import { leap, Trails, type Need, type Spot, type Trail } from './spots';
+import { Talk } from './talk';
 
 /** Where someone is on the ground, and which way it faces. */
 export interface Place {
@@ -40,6 +41,8 @@ const STUCK = 15;
 const PATIENCE = 10;
 /** Seconds that someone stands between others who are in the way before they make room. */
 const CROWDED = 2;
+/** The longest that a talk takes, in seconds. */
+const LONGEST = 16;
 /** Corners sharper than this are not walked round. */
 const SHARP = 2;
 /** The corners of a way are rounded from this far. */
@@ -55,6 +58,9 @@ const WIDE = 1.25;
 /** How a tail is carried on the way: up and close behind, so it brushes along nothing. */
 const CARRY: [up: number, low: number, high: number] = [0.6, -0.12, 0.12];
 const TAIL = { long: 1.15, room: 0.62 };
+
+/** How the hand turns that holds a tool while its owner talks. */
+const TIPPED = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -0.9);
 
 const length = (way: Vector3[]) =>
 	way.reduce((sum, p, i) => sum + (i ? p.distanceTo(way[i - 1]) : 0), 0);
@@ -225,7 +231,15 @@ class Resident {
 	/** The spot it stands beside, waiting for whoever is there. */
 	wants: Spot | null = null;
 	/** Where it goes once it gets up from here: to a spot, or to ask for one. */
-	next: { spot: Spot | null; wants: Spot | null } | null = null;
+	next: { spot: Spot | null; wants: Spot | null; visits?: boolean } | null = null;
+	/** Whether it only comes to talk with whoever is there. */
+	visits = false;
+	/** Its talk with someone, and which side of it this one is. */
+	talk: { with: Resident; side: 0 | 1; talk: Talk } | null = null;
+	/** How much it would like to talk. */
+	lonely = 0;
+	/** The spot that someone told it about. */
+	hint: Spot | null = null;
 	/** Since when it has been asking. */
 	private asked = NaN;
 	/** When it has had enough of what it does. */
@@ -241,7 +255,7 @@ class Resident {
 	/** Who asks it for its spot, since when, and whether it says no. */
 	guest: { from: number; who: Resident; at: Place; no: boolean } | null = null;
 	/** How far it turns its body and its head to look at something, and how much that counts, all three eased. */
-	private gaze = { body: 0, head: 0, much: 0, t: 0 };
+	private gaze = { body: 0, head: 0, much: 0, low: 0, t: 0, steps: 0 };
 	readonly still: Stance;
 	private now: Place & { phase?: number; effort?: number } = { x: 0, z: 0, facing: 0 };
 
@@ -250,6 +264,7 @@ class Resident {
 		readonly likes: Spot[],
 		rand: () => number
 	) {
+		this.lonely = rand();
 		this.needs = { rest: rand(), learn: rand(), make: rand(), play: rand() };
 		this.still = who.stand().stance();
 	}
@@ -272,7 +287,7 @@ class Resident {
 	calm() {
 		this.asked = NaN;
 		this.wants = null;
-		this.refused = false;
+		this.refused = this.visits = false;
 	}
 
 	/** Poses it, unless it is busy at a spot. */
@@ -309,6 +324,7 @@ class Resident {
 			.stand()
 			.curl(...CARRY)
 			.place(x, floorAt(x, z), z, facing);
+		if (this.visits) return;
 		const since = t - this.asked;
 		// Waves once the other one looks
 		const wave = smooth((since - 0.6) * 2.5) * (1 - smooth((since - ANSWER + 0.4) * 2.5));
@@ -339,30 +355,77 @@ class Resident {
 	/** Turns to whoever asks, or to where it goes next, while it is still at a spot. */
 	turn(t: number) {
 		const { who, spot, trip, guest, next, stays, gaze } = this;
-		const near = 1 - Math.exp(-Math.max(0, Math.min(0.1, t - gaze.t)) * 6);
+		const step = Math.max(0, Math.min(0.1, t - gaze.t));
+		const near = 1 - Math.exp(-step * 6);
 		gaze.t = t;
-		if (!spot || (trip && t >= trip.start)) {
-			gaze.much = gaze.body = gaze.head = 0;
+		const { talk } = this;
+		if ((!spot && !talk) || (trip && t >= trip.start)) {
+			gaze.much = gaze.low = gaze.body = gaze.head = who.twist = 0;
 			return;
 		}
 		const goal = next && (next.wants ?? next.spot);
-		const to = goal ? placeOf(goal) : guest && t > guest.from + 0.2 ? guest.at : null;
+		const stands = who.hips[0].rotation.x === 0;
+		let turned = 0;
+		const about = talk && placeOf(talk.talk.about);
+		const to = goal
+			? placeOf(goal)
+			: talk
+				? talk.talk.points(t, talk.side)
+					? about
+					: talk.with.stays
+				: guest && t > guest.from + 0.2
+					? guest.at
+					: null;
+		// Whoever stands at its work can turn round on its feet
+		const most = spot?.job.swivel ?? (spot && stands && (talk || guest) ? 1 : 0);
+		/** How far something is to its side, and how much of that the body turns. */
+		const aside = (at: { x: number; z: number }) => {
+			const far = wrap(Math.atan2(at.x - stays.x, at.z - stays.z) - stays.facing);
+			return [far, Math.sign(far) * Math.max(0, Math.min(most, Math.abs(far) - 0.5))];
+		};
 		if (to) {
-			const far = wrap(Math.atan2(to.x - stays.x, to.z - stays.z) - stays.facing);
-			const most = spot.job.swivel ?? 0;
-			const body = Math.sign(far) * Math.max(0, Math.min(most, Math.abs(far) - 0.5));
+			const [far, body] = aside(to);
 			// Something right behind it could be on either side
 			const rest = far - body;
-			const head = goal ? Math.sin(rest) * NECK : Math.max(-NECK, Math.min(NECK, rest));
-			gaze.body += (body - gaze.body) * near;
+			const head =
+				goal || to === about ? Math.sin(rest) * NECK : Math.max(-NECK, Math.min(NECK, rest));
+			turned = body;
 			gaze.head += (head - gaze.head) * near;
-		} else gaze.body -= gaze.body * near;
+		}
+		const before = gaze.body;
+		gaze.body += (turned - before) * (1 - Math.exp(-step * 3.5));
 		gaze.much += ((to ? 1 : 0) - gaze.much) * near;
-		if (gaze.much < 0.001) return;
+		gaze.low = Math.max(0, Math.min(1, gaze.low + (talk || guest ? step : -step) * 1.6));
+		if (spot) spot.rest = talk || guest || gaze.low ? 1 : 0;
+		if (gaze.much < 0.001 && !gaze.low) return;
+		if (spot) spot.mixed = true;
 		const { rotation } = who.head;
 		who.root.rotation.y += gaze.body;
+		who.twist = gaze.body;
+		const speed = step && Math.abs(gaze.body - before) / step;
+		if (stands && speed > 0.05) {
+			// Small steps on the spot
+			gaze.steps += step * SHUFFLE;
+			const still = who.stance();
+			who.stride(gaze.steps);
+			who.ease(still, Math.min(0.8, speed));
+		}
+		if (gaze.low > 0.001 && stands && spot?.job.tool?.on === 'hand') {
+			// Lowers its hands and what it holds
+			const still = who.stance();
+			who.grab(0, -0.3, 0.02, 0.4);
+			who.grab(1, 0.3, 0.02, 0.4);
+			// Its tip up, not at the other one
+			who.level(1).multiply(TIPPED);
+			who.ease(still, smooth(gaze.low));
+		}
 		rotation.y += (gaze.head - rotation.y) * gaze.much;
 		rotation.x += (0 - rotation.x) * gaze.much;
+		if (talk) {
+			// As seen once it has turned there, or the arm would swing over when it passes right behind
+			const [far, body] = aside(about!);
+			talk.talk.pose(who, t, talk.side, far - body, !spot?.job.tool);
+		}
 		if (!guest) return;
 		const s = t - guest.from - ANSWER;
 		const answer = smooth(s * 5) * (1 - smooth((s - 0.6) * 4));
@@ -439,6 +502,8 @@ export class Life {
 		const { residents } = this;
 		for (const one of residents) {
 			for (const need of Object.keys(one.needs) as Need[]) one.needs[need] += BEAT / 150;
+			one.lonely += BEAT / 120;
+			if (one.talk && t >= one.talk.talk.end) one.talk = null;
 			const { trip, spot } = one;
 			if (spot && !trip) one.needs[spot.job.fills] *= 1 - BEAT / 30;
 			if (one.next && t >= trip!.start) this.depart(one, t);
@@ -451,6 +516,7 @@ export class Life {
 			else if (t - one.until > CROWDED) this.crowd(one, t);
 		}
 		if (this.watched.length) this.staff(t);
+		this.chat(t);
 		// Only a few of them look for a way at one time, and everyone gets a turn.
 		const turns = residents.map((_, i) => residents[(this.turn + i) % residents.length]);
 		// Those who stand around or are waited for go first
@@ -459,7 +525,7 @@ export class Life {
 		let tries = 0;
 		for (const one of turns) {
 			if (tries === 2) break;
-			if (one.trip) continue;
+			if (one.trip || one.talk) continue;
 			if (!one.wants && t >= one.until) {
 				tries++;
 				this.leave(one, t);
@@ -493,7 +559,7 @@ export class Life {
 		const goal = placeOf(empty);
 		const far = ({ stays }: Resident) => Math.hypot(stays.x - goal.x, stays.z - goal.z);
 		const free = residents
-			.filter((one) => !one.trip && !one.wants && !one.guest && !kept(one))
+			.filter((one) => !one.trip && !one.wants && !one.guest && !one.talk && !kept(one))
 			.sort((a, b) => far(a) - far(b));
 		// One after another, as it takes a moment to look for a way
 		const one = free[this.turn % Math.max(1, Math.min(4, free.length))];
@@ -522,6 +588,7 @@ export class Life {
 		return (
 			Math.min(2, one.needs[spot.job.fills]) +
 			(one.likes.includes(spot) ? 0.45 : 0) +
+			(one.hint === spot ? 3 : 0) +
 			// One thing leads to another
 			((one.spot ?? one.past[0])?.job.next?.includes(spot.job.name) ? 0.9 : 0) -
 			(past < 0 ? 0 : 1 - past * 0.3) -
@@ -538,6 +605,7 @@ export class Life {
 	}
 
 	private leave(one: Resident, t: number) {
+		if (one.spot && !one.guest && this.rand() < one.lonely * 0.2 && this.visit(one, t)) return;
 		const choices = this.troop.spots
 			.filter((spot) => spot !== one.spot)
 			.map((spot) => ({ spot, wish: this.wish(one, spot) }))
@@ -558,7 +626,7 @@ export class Life {
 	/** Goes to ask for a spot that is taken, if the other one has been there for a while and could get away. */
 	private queue(one: Resident, other: Resident, spot: Spot, t: number) {
 		const { ask } = spot.job;
-		if (!ask || other.trip || other.wants || other.guest) return false;
+		if (!ask || other.trip || other.wants || other.guest || other.talk) return false;
 		if (other.until - t > 45 || this.rand() < 0.4) return false;
 		const seat = placeOf(spot);
 		const { x, z } = this.trails.points.get(`:${ask}`)!;
@@ -590,6 +658,75 @@ export class Life {
 		return true;
 	}
 
+	/** Goes to talk with someone who is at a spot nearby. */
+	private visit(one: Resident, t: number) {
+		const near = this.residents
+			.filter(
+				(o) => o !== one && o.spot?.job.ask && this.listens(o) && this.at(o.spot).length === 1
+			)
+			.map((o) => ({ o, far: Math.hypot(o.stays.x - one.stays.x, o.stays.z - one.stays.z) }))
+			.sort((a, b) => a.far - b.far);
+		const other = near[Math.floor(this.rand() * Math.min(3, near.length))]?.o;
+		if (!other) return false;
+		const spot = other.spot!;
+		const seat = placeOf(spot);
+		const { x, z } = this.trails.points.get(`:${spot.job.ask}`)!;
+		const goal = { x, z, facing: Math.atan2(seat.x - x, seat.z - z) };
+		const trip = this.plan(one, t, goal, null);
+		if (!trip || !this.escapes(one, trip, goal, trip.end + LONGEST)) return false;
+		other.until = Math.max(other.until, trip.end + 0.5);
+		this.go(one, trip, null, spot, true);
+		return true;
+	}
+
+	/** Whether someone who goes to stand somewhere could get to a free spot from there at time `t`. */
+	private escapes(one: Resident, trip: Trip, goal: Place, t: number) {
+		const { stays, spot } = one;
+		Object.assign(one, { trip: null, spot: null, stays: goal });
+		const back = this.troop.spots.some(
+			(to) => !this.at(to).length && this.plan(one, t, placeOf(to), to)
+		);
+		Object.assign(one, { trip: null, spot, stays });
+		return back;
+	}
+
+	private listens(one: Resident) {
+		return !one.trip && !one.wants && !one.guest && !one.talk && !one.spot?.job.deaf;
+	}
+
+	/** Lets two who work side by side talk now and then, if they can see each other without getting up. */
+	private chat(t: number) {
+		const free = this.residents.filter((o) => o.spot && this.listens(o) && o.until - t > LONGEST);
+		for (const a of free)
+			for (const b of free) {
+				if (a === b || this.at(a.spot!).length > 1 || this.at(b.spot!).length > 1) continue;
+				if (Math.min(a.lonely, b.lonely) < 0.4 || this.rand() > 0.02) continue;
+				if (sees(a, b) && sees(b, a)) return this.talk(a, b, t, false);
+			}
+	}
+
+	/** Lets `one` tell `other` about a spot that is free. */
+	private talk(one: Resident, other: Resident, t: number, visit: boolean) {
+		const free = this.troop.spots.filter((spot) => !this.at(spot).length);
+		const first = Math.floor(this.rand() * free.length);
+		const about =
+			// Whoever came for the talk goes there next, so it needs a way
+			(visit &&
+				[...free.slice(first), ...free.slice(0, first)].find((spot) =>
+					this.plan(other, t + LONGEST, placeOf(spot), spot)
+				)) ||
+			free[first];
+		if (!about) return;
+		const talk = new Talk(t, about, visit, this.rand);
+		one.talk = { with: other, side: 0, talk };
+		other.talk = { with: one, side: 1, talk };
+		other.hint = about;
+		for (const o of [one, other]) {
+			o.lonely = 0;
+			o.until = Math.max(o.until, talk.end + 2);
+		}
+	}
+
 	/** Whether someone who asks could get to a spot once the other one has moved on to another. */
 	private follows(one: Resident, spot: Spot, other: Resident, to: Spot) {
 		const { stays } = other;
@@ -604,6 +741,13 @@ export class Life {
 		const spot = one.wants!;
 		const long = one.ask(t);
 		const other = this.residents.find((o) => o !== one && o.spot === spot);
+		if (one.visits) {
+			if (one.talk) return;
+			if (!long && other && !other.trip) return this.talk(other, one, t, true);
+			one.calm();
+			one.until = t;
+			return;
+		}
 		if (other && !other.trip) {
 			if (!long) {
 				const no = this.rand() < 0.2 || this.watched.includes(spot.job.name);
@@ -632,15 +776,15 @@ export class Life {
 	}
 
 	/** Makes up its mind. Whoever sits looks there first, and gets up a moment later. */
-	private go(one: Resident, trip: Trip, spot: Spot | null, wants: Spot | null) {
+	private go(one: Resident, trip: Trip, spot: Spot | null, wants: Spot | null, visits = false) {
 		one.trip = trip;
-		one.next = { spot, wants };
+		one.next = { spot, wants, visits };
 		if (!one.spot) this.depart(one, trip.start);
 	}
 
 	private depart(one: Resident, t: number) {
 		const { who } = one;
-		const { spot, wants } = one.next!;
+		const { spot, wants, visits = false } = one.next!;
 		one.from = who.stance();
 		one.from.at.y = who.root.position.y;
 		one.spot?.leave(t);
@@ -648,6 +792,8 @@ export class Life {
 		one.calm();
 		one.spot = spot;
 		one.wants = wants;
+		one.visits = visits;
+		if (spot) one.hint = null;
 	}
 
 	/** Whether anyone from another island touches this place at time `t`. */
@@ -796,6 +942,13 @@ export class Life {
 function tip({ x, z, facing }: Place, side: 0 | 1) {
 	const s = side ? 0.62 : -0.62;
 	return { x: x + Math.cos(facing) * s, z: z - Math.sin(facing) * s };
+}
+
+/** Whether someone at a spot can look at someone close by without getting up. */
+function sees({ spot, stays }: Resident, { stays: to }: Resident) {
+	const [x, z] = [to.x - stays.x, to.z - stays.z];
+	const turn = Math.abs(wrap(Math.atan2(x, z) - stays.facing));
+	return Math.hypot(x, z) < 2.5 && turn - (spot?.job.swivel ?? 0) < 1.35;
 }
 
 /** Where a monkey is while it works at a spot. */
