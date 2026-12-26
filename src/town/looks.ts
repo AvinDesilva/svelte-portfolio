@@ -7,6 +7,7 @@ import {
 	type Material
 } from 'three';
 import { DIP, loads } from './map';
+import { LONGEST } from './water';
 
 interface Look {
 	/** The dice turn its blues and greens to other colours. */
@@ -15,7 +16,7 @@ interface Look {
 	grow?: boolean;
 	/** Sinks under the walkers. */
 	bridge?: boolean;
-	/** Thins out into the air, like the waterfall. */
+	/** Runs down and thins out into the air. Only for what `pour` in water.ts makes. */
 	fall?: boolean;
 	/** Turns see-through when it comes between you and a room. */
 	clear?: boolean;
@@ -48,6 +49,8 @@ export function canClear(p: Float32Array, i: number) {
 export function createLooks(lamps: Vector3[]) {
 	const uniforms = {
 		hue: { value: 0 },
+		/** Seconds, for the water that falls. */
+		time: { value: 0 },
 		/** Seconds since things began to come up out of the ground. */
 		grown: { value: 0 },
 		/** The direction of the camera, seen from above. */
@@ -63,7 +66,8 @@ export function createLooks(lamps: Vector3[]) {
 		material.onBeforeCompile = (shader) => {
 			Object.assign(shader.uniforms, uniforms);
 			const shared = `
-				${look.fall || look.clear ? 'varying vec3 place;' : ''}
+				${look.clear ? 'varying vec3 place;' : ''}
+				${look.fall ? 'varying vec3 flow;' : ''}
 				${look.lamp ? 'varying vec3 toLamp;' : ''}
 				${look.bridge ? 'varying float reach;' : ''}`;
 			let move = '';
@@ -86,12 +90,19 @@ export function createLooks(lamps: Vector3[]) {
 					weight += exp(-dot(away, away) / 1.6);
 				}
 				transformed.y -= min(weight, 1.6) * ${DIP.toFixed(2)} * give;`;
-			if (look.fall || look.clear) move += `\nplace = position;`;
+			if (look.clear) move += `\nplace = position;`;
+			// Swells run down with the water.
+			if (look.fall)
+				move += `
+				flow = normal;
+				float fallen = ${LONGEST.toFixed(1)} * normal.y / length(normal.xz);
+				transformed.xz += normalize(normal.xz) * sin(fallen * 5.0 - time * 8.5) * 0.05 * clamp(fallen, 0.0, 2.0);`;
 			shader.vertexShader = shader.vertexShader
 				.replace(
 					'#include <common>',
 					`#include <common>
 					uniform float grown;
+					uniform float time;
 					uniform vec3 loads[${loads.spots.length}];
 					uniform vec3 lamps[${lamps.length}];
 					${look.bridge ? 'attribute float give;' : ''}
@@ -131,6 +142,7 @@ export function createLooks(lamps: Vector3[]) {
 				'#include <common>',
 				`#include <common>
 				uniform float hue;
+				uniform float time;
 				uniform vec2 towards;
 				uniform vec3 lampLight;
 				${shared}`
@@ -145,6 +157,24 @@ export function createLooks(lamps: Vector3[]) {
 						vec3 k = vec3(0.57735);
 						vec3 t = c * cos(hue) + cross(k, c) * sin(hue) + k * dot(k, c) * (1.0 - cos(hue));
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
+					}`
+				);
+			// Streaks of foam, each on its own strand. They get longer and faster on the way down, because
+			// they are spaced by how long the water has fallen and not by how far.
+			if (look.fall)
+				fragment = fragment.replace(
+					'#include <color_fragment>',
+					`#include <color_fragment>
+					float fallen = ${LONGEST.toFixed(1)} * flow.y / length(flow.xz);
+					vec2 side = normalize(flow.xz);
+					float strand = (side.x - side.y) * 4.5;
+					float own = fract(sin(floor(strand) * 12.9898) * 43758.5453);
+					{
+						float run = fract(fallen * 0.9 - time * 1.53 + own);
+						float foam = smoothstep(0.0, 0.1, (run - 0.4) * 0.85 - abs(fract(strand) - 0.5)) *
+							(1.0 - smoothstep(0.93, 0.98, run));
+						float swell = smoothstep(0.2, 1.0, sin(fallen * 5.0 - time * 8.5)) * 0.35;
+						diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.92, 0.97), max(foam, swell));
 					}`
 				);
 			// The same sum as a point light in three.js that reaches 12 far.
@@ -172,7 +202,7 @@ export function createLooks(lamps: Vector3[]) {
 				fragment = fragment.replace(
 					'#include <opaque_fragment>',
 					`#include <opaque_fragment>
-					gl_FragColor.a = smoothstep(-8.8, -2.5, place.y);`
+					gl_FragColor.a = 1.0 - smoothstep(0.76, 1.04, fallen / ${LONGEST.toFixed(1)} + (own - 0.5) * 0.22);`
 				);
 			shader.fragmentShader = fragment;
 		};

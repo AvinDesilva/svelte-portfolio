@@ -33,6 +33,7 @@ npm run budget   # weigh the islands and animals
 | `src/town/kit.ts`                                                          | `Batch`, which merges many small shapes into one mesh, and the palette.                        |
 | `src/town/land.ts`, `plants.ts`, `furniture.ts`, `platform.ts`, `signs.ts` | Parts to build an island from.                                                                 |
 | `src/town/sky.ts`                                                          | The gradient, stars, curling clouds and birds, and the wind that moves clouds and boat.        |
+| `src/town/water.ts`                                                        | Falling water: the shape of a stream, and the drops and foam around it.                        |
 
 ## What keeps it fast
 

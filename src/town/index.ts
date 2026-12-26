@@ -236,7 +236,7 @@ export async function createTown(o: Options) {
 	};
 
 	const looks = createLooks(islands.map(({ at }) => LAMP.clone().add(at)));
-	const { hue, grown, towards, lampLight } = looks.uniforms;
+	const { hue, grown, time, towards, lampLight } = looks.uniforms;
 
 	const crowd = new Crowd();
 	/** Each part rises by itself: when it starts, and how long it takes. */
@@ -445,6 +445,7 @@ export async function createTown(o: Options) {
 		flocks.fly(clock, lit);
 		air.uniforms.time.value = clock;
 		crowd.update(clock, lit, camera);
+		time.value = clock;
 		const facing = Math.PI / 4 + eye.turn;
 		air.uniforms.turn.value = -eye.turn / (Math.PI * 2);
 		renderer.getDrawingBufferSize(air.uniforms.size.value);

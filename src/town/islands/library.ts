@@ -17,10 +17,11 @@ import { ink, seeded, type Batch } from '../kit';
 import { jungle, lawn, ribbon, rock, room, sand } from '../land';
 import { loop, places } from '../map';
 import { Monkey } from '../monkey';
-import { banana, bush, fern, greatTree, mushrooms, potted, vine } from '../plants';
+import { banana, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { wateringCan } from '../props';
 import { Track, stroll } from '../walkers';
+import { pour, spray, type Fall } from '../water';
 import type { Island } from '.';
 
 const at = places.library;
@@ -50,21 +51,84 @@ const round = loop([
 	[1.9, 0.95]
 ]);
 
-/** The stream on the library's island. It ends at the cliff and falls into the clouds. */
+/** The stream on the library's island. It springs from the rocks behind the room, and falls off the cliff into the clouds. */
 const river = new CatmullRomCurve3(
 	[
-		[4.1, -6.7],
-		[5.9, -5.9],
-		[6.8, -4.3],
-		[6.9, -2],
-		[7.1, 0],
-		[6.9, 2.2],
-		[6.9, 4],
-		[6.1, 5.6],
-		[5.7, 6.8]
+		[3.95, -6.1],
+		[4.9, -5.98],
+		[5.75, -5.25],
+		[6.25, -4.4],
+		[6.75, -3],
+		[6.9, -1.4],
+		[7, 0.1],
+		[6.95, 1.5],
+		[6.85, 2.9],
+		[6.45, 4.2],
+		[5.85, 5.15],
+		[5.6, 6]
 	].map(([x, z]) => new Vector3(x, 0, z))
 );
 const riverEnd = river.points[river.points.length - 1];
+/** The pool where it begins, and the water that comes down into it out of the rocks. */
+const pool = { x: 3.85, z: -6.15, r: 0.6 };
+const spring: Fall = {
+	from: new Vector3(3.15, 1.12, -6.3),
+	turn: Math.PI / 2 - 0.2,
+	drop: 1.08,
+	out: 0.4,
+	wide: [0.2, 0.32],
+	thick: 0.12,
+	lead: 0.3
+};
+const waterfall: Fall = {
+	from: new Vector3(riverEnd.x, 0.05, riverEnd.z + 0.42),
+	turn: 0,
+	drop: 9,
+	out: 0.4,
+	wide: [0.5, 0.95],
+	thick: 0.26,
+	lead: 0.9
+};
+
+const boulder = (b: Batch, x: number, y: number, z: number, r: number) =>
+	b.ball(r, '#2f8aa8', x, y, z, 0, '#0d4d76');
+
+/** The rocks that the stream springs from, with moss on top, and its pool. */
+function source(b: Batch, rand: () => number) {
+	for (const [x, y, z, r] of [
+		[2.55, 0.2, -6.3, 0.8],
+		[2.3, 0.15, -6.7, 0.5],
+		[2.95, 0.15, -6.72, 0.5],
+		[2.95, 0.15, -5.85, 0.4],
+		[2.6, 0.78, -6.55, 0.5],
+		[2.55, 0.8, -6, 0.42],
+		[2.72, 1.06, -6.3, 0.42],
+		// Around the opening
+		[2.92, 1.3, -6.3, 0.2],
+		[2.96, 1, -6.6, 0.24],
+		[2.98, 1, -5.98, 0.23],
+		// Around the pool
+		[3.55, 0.05, -6.72, 0.27],
+		[4.05, 0.03, -6.76, 0.2],
+		[3.45, 0.04, -5.6, 0.2]
+	])
+		boulder(b, x, y, z, r);
+	// The dark opening
+	b.ball(0.27, ink.rockDeep, 2.92, 1.08, -6.29, 2);
+	for (const [x, y, z, r] of [
+		[2.62, 1.22, -6.36, 0.28],
+		[2.35, 1, -6.62, 0.26],
+		[2.2, 0.7, -6.2, 0.34]
+	])
+		b.ball(r, ink.leafLight, x, y, z, 1, ink.leaf);
+	b.at(2.15, 0.85, -6.25, 0, () => fern(b, 0, 0, 0.6, rand));
+	vine(b, 3.12, 1, -6.68, 0.7);
+	vine(b, 3.05, 1, -5.86, 0.6);
+	const { x, z, r } = pool;
+	b.cyl(r + 0.15, r + 0.15, 0.004, ink.earth, x, 0.023, z, 18);
+	b.cyl(r + 0.06, r + 0.06, 0.004, ink.foam, x, 0.0295, z, 18);
+	b.cyl(r, r, 0.004, ink.river, x, 0.036, z, 18);
+}
 
 /** A wooden dock that reaches out over the cliff, held up by beams, with crates of books on it. */
 function pier(b: Batch, glow: Batch, rand: () => number) {
@@ -128,12 +192,12 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 	pier(b, glow, seeded(51));
 	const low = seeded(33);
 	fern(b, 1.3, -6.6, 1, low);
-	bush(b, 2.3, -6.9, 0.7, low);
-	fern(b, 3.1, -6.3, 0.9, low);
-	mushrooms(glow, b, 2.0, -6.1);
-	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
+	mushrooms(glow, b, 1.8, -6.0);
+	source(b, low);
+	// Widest where it goes over the edge
+	const wide = (t: number) => 0.8 + 0.1 * Math.sin(t * 17) * (1 - t) + 0.15 * t ** 4;
 	for (const [more, y, color] of [
-		[0.4, 0.026, ink.earth],
+		[0.3, 0.026, ink.earth],
 		[0.12, 0.032, ink.foam],
 		[0, 0.038, ink.river]
 	] as const)
@@ -141,34 +205,16 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 			ribbon(river, (t) => wide(t) + more, y),
 			color
 		);
-	// The waterfall thins out as it drops into the clouds
-	const { x, z } = riverEnd;
-	const out = z + 1;
-	const long = 9;
-	const half = wide(1) / 2;
-	fall.box(half * 2, 0.06, 1, '#17b2d6', x, -0.01, z + 0.48);
-	for (let i = 0; i < 6; i++) {
-		const y = -(i / 6) * long + 0.05;
-		const thin = (k: number) => half * (1 - (k / 6) * 0.45);
-		fall.quad(
-			[x - thin(i + 1), y - long / 6, out],
-			[x + thin(i + 1), y - long / 6, out],
-			[x + thin(i), y, out],
-			[x - thin(i), y, out],
-			['#17b2d6', '#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b'][i],
-			['#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b', '#17557a'][i]
-		);
-	}
-	for (let i = 0; i < 12; i++)
-		fall.box(
-			0.045,
-			0.7 + rand() * 1.3,
-			0.02,
-			i < 7 ? ink.white : '#7fd8ea',
-			x + (rand() - 0.5) * half * 1.3,
-			-1.6 - rand() * long * 0.62,
-			out + 0.02
-		);
+	pour(fall, waterfall);
+	pour(fall, spring);
+	// Stones hold the water together where it leaves the island
+	for (const [x, y, z, r] of [
+		[-0.78, 0.04, 0.05, 0.32],
+		[-0.7, -0.1, 0.36, 0.24],
+		[0.68, -0.12, 0, 0.42],
+		[0.7, -0.22, 0.34, 0.25]
+	])
+		boulder(b, riverEnd.x + x, y, riverEnd.z + z, r);
 
 	// The banana garden, from sprout to plant
 	for (let i = 0; i < 4; i++) {
@@ -192,7 +238,7 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 			room,
 			[-4.6, -6.4, 1.7, 1.7],
 			// Only low plants beside the dock, so the pelican stays in view
-			[2.3, -6.5, 1.8, 1.4],
+			[2.6, -6.5, 2.1, 1.5],
 			[dock.x, -7, 1.7, 2],
 			[1.1, 6.4, 3.4, 1.1],
 			[-3, 6.4, 0.7, 0.7]
@@ -691,6 +737,7 @@ function outdoors(crew: Troop) {
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
 	const flow = new Track(river);
+	const splashes = [spray(crew, waterfall, 26, 22, 1), spray(crew, spring, 8, 9, 0.6)];
 
 	return (t: number, lit: number) => {
 		think(t);
@@ -702,11 +749,12 @@ function outdoors(crew: Troop) {
 		gardener.reach(0, 0.35, -1.9);
 		gardener.head.rotation.x = 0.25;
 		glints.forEach((g, i) => {
-			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);
-			g.position.x += Math.sin(i * 2.4) * 0.3;
+			g.rotation.y = flow.at((i / glints.length + t * 0.045) % 1, g.position);
+			g.position.x += Math.sin(i * 2.4) * 0.26;
 			g.position.y = 0.046;
 			g.scale.setScalar(lit);
 		});
+		for (const splash of splashes) splash(t, lit);
 	};
 }
 
