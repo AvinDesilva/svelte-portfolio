@@ -80,10 +80,19 @@ For another kind of animal, make a `Creature`, add joints with `joint` and hang 
 `pelican.ts` does. Only joints can move. An animal that flies between islands belongs with the `roamers` in
 `src/town/index.ts`, and in `scripts/budget.mjs`.
 
+## Adding a plant
+
+Plants are in `src/town/plants.ts`, and are put together from the trunks, leaves and leaf clouds in `src/town/foliage.ts`.
+A plant grows into one `Growth` and takes its random numbers from `own(rand)`, so that no two are alike and a change to
+one never moves the others. `done` takes how far the wind bends the plant at each height, and `Batch.swaying` moves loose
+parts such as fruit along with it. Whatever a monkey sits on or hangs from has to stay still. To let it grow wild, add it to `kinds` in `jungle` in `src/town/land.ts`. Nothing may hang off an island: `keepOn` in
+`src/town/roots.ts` moves low plants away from the edge, and `rootedAt` gives a tree near it roots that hug the cliff.
+
 ## Adding a project
 
 1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above. Its pictures
-   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip.
+   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip. The link gets a small
+   picture of its own, 352 by 256, because it loads with the page.
 2. Build its bench in `src/town/islands/workshop.ts` and add it to `benches`: where its label floats, and the point the
    camera centres on.
 3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

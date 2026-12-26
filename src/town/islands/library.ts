@@ -19,6 +19,7 @@ import { loop, places } from '../map';
 import { Monkey } from '../monkey';
 import { banana, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { rootedAt } from '../roots';
 import { wateringCan } from '../props';
 import { Track, stroll } from '../walkers';
 import { pour, spray, type Fall } from '../water';
@@ -184,10 +185,11 @@ function pier(b: Batch, glow: Batch, rand: () => number) {
 /** Everything on this island except the platform. */
 function landscape(b: Batch, glow: Batch, fall: Batch) {
 	const rand = seeded(8);
-	rock(b, 21, riverEnd);
-	const grass = lawn(b, 15);
+	const grass = lawn(b, 15, rock(b, 21, riverEnd));
 	sand(b, at, [round], rand);
-	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
+	rootedAt(b, grass.ground, readingTree.x, readingTree.z, 2, seeded(62), () =>
+		greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand)
+	);
 
 	pier(b, glow, seeded(51));
 	const low = seeded(33);
@@ -218,14 +220,14 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 
 	// The banana garden, from sprout to plant
 	for (let i = 0; i < 4; i++) {
-		const bx = -1.3 + i * 1.6;
-		b.box(1.4, 0.12, 1.25, ink.woodDark, bx, 0, 6.45);
-		b.box(1.28, 0.13, 1.13, ink.earth, bx, 0, 6.45);
+		const bx = -1.4 + i * 1.5;
+		b.box(1.4, 0.12, 1, ink.woodDark, bx, 0, 6.2);
+		b.box(1.28, 0.13, 0.88, ink.earth, bx, 0, 6.2);
 		for (let k = 0; k < 4; k++)
 			banana(
 				b,
 				bx - 0.32 + (k % 2) * 0.64,
-				6.15 + Math.floor(k / 2) * 0.6,
+				5.98 + Math.floor(k / 2) * 0.46,
 				0.26 + i * 0.1,
 				rand,
 				0.1

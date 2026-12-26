@@ -14,6 +14,8 @@ interface Look {
 	hue?: boolean;
 	/** Comes up out of the ground as the page opens. */
 	grow?: boolean;
+	/** Bends and flutters in the wind, as far as each corner allows. */
+	sway?: boolean;
 	/** Sinks under the walkers. */
 	bridge?: boolean;
 	/** Runs down and thins out into the air. Only for what `pour` in water.ts makes. */
@@ -49,8 +51,10 @@ export function canClear(p: Float32Array, i: number) {
 export function createLooks(lamps: Vector3[]) {
 	const uniforms = {
 		hue: { value: 0 },
-		/** Seconds, for the water that falls. */
+		/** Seconds, for the wind and the water that falls. */
 		time: { value: 0 },
+		/** How strong the wind is. */
+		wind: { value: 1 },
 		/** Seconds since things began to come up out of the ground. */
 		grown: { value: 0 },
 		/** The direction of the camera, seen from above. */
@@ -71,6 +75,24 @@ export function createLooks(lamps: Vector3[]) {
 				${look.lamp ? 'varying vec3 toLamp;' : ''}
 				${look.bridge ? 'varying float reach;' : ''}`;
 			let move = '';
+			// Gusts travel over the islands the same way as the clouds in `sky.ts`. A plant leans with a gust and
+			// swings back, and its leaves flutter. All of it depends only on the place, so that nothing tears.
+			if (look.sway)
+				move += `
+				if (color.a < 1.0) {
+					float both = floor((1.0 - color.a) * 65535.0 + 0.5);
+					float bend = floor(both / 256.0) / 255.0;
+					float loose = mod(both, 256.0) / 255.0;
+					vec2 here = (modelMatrix * vec4(position, 1.0)).xz;
+					const vec2 way = vec2(0.7071, -0.7071);
+					float along = dot(here, way) * 0.3 + dot(here, way.yx) * 0.07;
+					float gust = 0.5 + 0.3 * sin(time * 0.55 - along) + 0.2 * sin(time * 0.93 - along * 1.7 + 2.0);
+					float swing = sin(time * 1.6 - along * 2.0) * (0.25 + 0.4 * gust);
+					float aside = sin(time * 1.15 - along * 1.6 + 1.0) * 0.22;
+					transformed.xz += (way * (gust * 0.7 - 0.2 + swing) + way.yx * aside) * bend * 0.3 * wind;
+					vec3 beat = time * vec3(3.4, 2.9, 3.9) + position.zxy * 4.0 + position.yzx * 2.5;
+					transformed += sin(beat) * loose * (0.015 + 0.035 * gust) * wind;
+				}`;
 			// Whatever stands on the ground comes up out of it, from the middle of each island outwards.
 			if (look.grow)
 				move += `
@@ -103,6 +125,7 @@ export function createLooks(lamps: Vector3[]) {
 					`#include <common>
 					uniform float grown;
 					uniform float time;
+					uniform float wind;
 					uniform vec3 loads[${loads.spots.length}];
 					uniform vec3 lamps[${lamps.length}];
 					${look.bridge ? 'attribute float give;' : ''}
@@ -155,7 +178,9 @@ export function createLooks(lamps: Vector3[]) {
 					{
 						vec3 c = diffuseColor.rgb;
 						vec3 k = vec3(0.57735);
-						vec3 t = c * cos(hue) + cross(k, c) * sin(hue) + k * dot(k, c) * (1.0 - cos(hue));
+						// Leaves go only a little way towards yellow, or the jungle would look dried up.
+						float turn = hue * mix(hue < 0.0 ? 0.25 : 1.0, 1.0, smoothstep(0.4, 1.0, c.b / max(c.g, 0.001)));
+						vec3 t = c * cos(turn) + cross(k, c) * sin(turn) + k * dot(k, c) * (1.0 - cos(turn));
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
 				);
@@ -211,18 +236,18 @@ export function createLooks(lamps: Vector3[]) {
 	const lit = (look: Look) => dress(new MeshLambertMaterial({ vertexColors: true }), look);
 	const bright = (look: Look) => dress(new MeshBasicMaterial({ vertexColors: true }), look);
 
-	const treetops = lit({ lamp: 'own', hue: true, grow: true, clear: true });
+	const treetops = lit({ lamp: 'own', hue: true, grow: true, sway: true, clear: true });
 	const water = bright({ hue: true, fall: true });
 	treetops.transparent = water.transparent = true;
 	return {
 		uniforms,
-		land: lit({ lamp: 'own', hue: true, grow: true }),
+		land: lit({ lamp: 'own', hue: true, grow: true, sway: true }),
 		treetops,
-		room: lit({ lamp: 'own', grow: true }),
+		room: lit({ lamp: 'own', grow: true, sway: true }),
 		glow: bright({ grow: true }),
 		water,
 		planks: lit({ lamp: 'nearest', bridge: true }),
-		strays: lit({ hue: true }),
+		strays: lit({ hue: true, sway: true }),
 		balloon: lit({}),
 		/** For animals, whose colours come with each shape. */
 		fur: dress(new MeshLambertMaterial(), { lamp: 'nearest' })

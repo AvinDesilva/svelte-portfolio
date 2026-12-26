@@ -405,6 +405,7 @@ article h3 {
 	font-weight: 650;
 }
 /* The card holds either the list or the one item picked from it. */
+.opening article,
 .live article,
 .live.close-up section > :not(.shown) {
 	display: none;

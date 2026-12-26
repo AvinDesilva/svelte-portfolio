@@ -19,6 +19,10 @@
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="theme-color" content="#071c33" />
+		<!-- Keeps the projects closed until it is known if the islands can be drawn, so their pictures aren't loaded too early. -->
+		<script>
+			document.documentElement.classList.add('opening');
+		</script>
 		<link rel="icon" href="./favicon.ico" />
 		<link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 		<link rel="manifest" href="./site.webmanifest" />
@@ -48,7 +52,12 @@
 				<ul class="list">
 					<li>
 						<a href="#battle-review"
-							><img src="./src/assets/battle-review.webp" width="1440" height="900" alt="" /><span
+							><img
+								src="./src/assets/battle-review-small.webp"
+								width="352"
+								height="256"
+								alt=""
+							/><span
 								><strong>Battle Review</strong> Finds the turns you could have played better in
 								Pokémon TCG Live.</span
 							></a
@@ -56,7 +65,7 @@
 					</li>
 					<li>
 						<a href="#tup-calculator"
-							><img src="./src/assets/tup-answer.webp" width="900" height="640" alt="" /><span
+							><img src="./src/assets/tup-answer-small.webp" width="352" height="256" alt="" /><span
 								><strong>TUP Calculator</strong> Shows how many years a growth stock takes to earn
 								back its price.</span
 							></a

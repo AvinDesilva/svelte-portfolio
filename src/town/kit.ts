@@ -54,6 +54,8 @@ const spot = new Vector3();
 const euler = new Euler();
 const turned = new Quaternion();
 
+const steps = (k: number) => Math.round(Math.min(1, Math.max(0, k)) * 255);
+
 /**
  * Collects many small shapes and turns them into one mesh with a colour per corner,
  * so a whole room costs the graphics card a single draw.
@@ -65,6 +67,8 @@ export class Batch {
 	private norm = new Int8Array(4 * 16384);
 	private col = new Uint16Array(4 * 16384);
 	private base = new Matrix4();
+	/** How far the wind bends the shapes that don't say so themselves. */
+	private sway = 0;
 
 	get empty() {
 		return !this.count;
@@ -93,10 +97,33 @@ export class Batch {
 		return this;
 	}
 
-	/** `low` is an optional second colour that the shape fades to at its foot. */
+	/** Lets the wind move everything `make` adds, such as the fruit on a tree. `sway` is from 0 to 1. */
+	swaying(sway: number, make: () => void) {
+		const before = this.sway;
+		this.sway = sway;
+		make();
+		this.sway = before;
+		return this;
+	}
+
+	/** Runs `make`, and then lets `shape` move each corner of what it added, seen from the middle of the batch. */
+	shaping(shape: (corner: Vector3) => void, make: () => void) {
+		const from = this.count;
+		make();
+		for (let i = from * 3; i < this.count * 3; i += 3) {
+			shape(spot.fromArray(this.pos, i));
+			spot.toArray(this.pos, i);
+		}
+		return this;
+	}
+
+	/**
+	 * `low` is an optional second colour that the shape fades to at its foot.
+	 * With no `color`, the shape brings one for each of its corners.
+	 */
 	add(
 		geo: BufferGeometry,
-		color: string,
+		color: string | null,
 		x = 0,
 		y = 0,
 		z = 0,
@@ -113,7 +140,10 @@ export class Batch {
 		const from = g.attributes.position.array;
 		const facing = g.attributes.normal.array;
 		const corners = g.attributes.position.count;
-		const top = tint(color);
+		const painted = color === null ? g.attributes.color.array : null;
+		const sway = g.attributes.sway?.array;
+		const still = steps(this.sway) * 256;
+		const top = tint(color ?? '#ffffff');
 		const foot = low ? tint(low) : top;
 		if (low && !g.boundingBox) g.computeBoundingBox();
 		const start = low ? g.boundingBox!.min.y : 0;
@@ -131,7 +161,11 @@ export class Batch {
 			pos[p] = e[0] * vx + e[4] * vy + e[8] * vz + e[12];
 			pos[p + 1] = e[1] * vx + e[5] * vy + e[9] * vz + e[13];
 			pos[p + 2] = e[2] * vx + e[6] * vy + e[10] * vz + e[14];
-			if (low) {
+			if (painted) {
+				col[q] = painted[j] * 65535 + 0.5;
+				col[q + 1] = painted[j + 1] * 65535 + 0.5;
+				col[q + 2] = painted[j + 2] * 65535 + 0.5;
+			} else if (low) {
 				const k = (vy - start) / span;
 				col[q] = (foot.r + (top.r - foot.r) * k) * 65535 + 0.5;
 				col[q + 1] = (foot.g + (top.g - foot.g) * k) * 65535 + 0.5;
@@ -141,7 +175,9 @@ export class Batch {
 				col[q + 1] = flat[1];
 				col[q + 2] = flat[2];
 			}
-			col[q + 3] = 65535;
+			// Nothing here is see-through, so the fourth number holds how far the wind bends this corner and how
+			// loose it is, 256 steps each. `looks.ts` reads it back.
+			col[q + 3] = 65535 - (sway ? steps(sway[i * 2]) * 256 + steps(sway[i * 2 + 1]) : still);
 			const fx = facing[j];
 			const fy = facing[j + 1];
 			const fz = facing[j + 2];

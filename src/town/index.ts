@@ -523,7 +523,8 @@ export async function createTown(o: Options) {
 		frame = requestAnimationFrame(tick);
 		keepPace(now);
 		if (now > busyUntil && !controls.touched && !rider.rolling && now - last < 30) return;
-		const dt = Math.min(0.06, (now - last) / 1000);
+		// On a busy device the first frame can carry a time from before the start, and time must not run backwards.
+		const dt = clamp((now - last) / 1000, 0, 0.06);
 		last = now;
 		draw(dt);
 	};

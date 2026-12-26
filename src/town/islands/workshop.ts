@@ -24,6 +24,7 @@ import type { Troop } from '../crowd';
 import { greatTree, potted } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { toolbox } from '../props';
+import { rootedAt } from '../roots';
 import { stroll } from '../walkers';
 import type { Island } from '.';
 
@@ -75,25 +76,26 @@ function cart(b: Batch, x: number, z: number, ry: number) {
 /** Everything on this island except the platform. */
 function landscape(b: Batch, glow: Batch) {
 	const rand = seeded(6);
-	rock(b, 9);
-	const grass = lawn(b, 4);
+	const grass = lawn(b, 4, rock(b, 9));
 	sand(b, at, [round], rand);
-	greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), rand);
-	cart(b, 3.1, 6.5, 1.75);
-	b.at(-4.4, 0, 6, 0.25, () => {
-		for (let i = 0; i < 6; i++) {
-			const row = i < 3 ? 0 : i < 5 ? 1 : 2;
-			const col = i - [0, 3, 5][row];
+	rootedAt(b, grass.ground, lookoutTree.x, lookoutTree.z, 2, seeded(61), () =>
+		greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), rand)
+	);
+	cart(b, 3.1, 6.2, 1.65);
+	b.at(-3.6, 0, 5.9, 0.05, () => {
+		for (let i = 0; i < 3; i++) {
+			const row = i < 2 ? 0 : 1;
+			const col = i - row * 2;
 			const y = 0.2 + row * 0.34;
 			const z = col * 0.42 + row * 0.21;
-			b.rod([-1.2, y, z], [1.2, y, z], 0.2, i % 2 ? ink.wood : ink.bark, 9);
-			b.rod([-1.21, y, z], [1.21, y, z], 0.15, ink.woodLight, 9);
+			b.rod([-1, y, z], [1, y, z], 0.2, i % 2 ? ink.wood : ink.bark, 9);
+			b.rod([-1.01, y, z], [1.01, y, z], 0.15, ink.woodLight, 9);
 		}
 		// Chopping block
-		b.cyl(0.3, 0.34, 0.42, ink.bark, 2, 0, 0.4, 9);
-		b.cyl(0.26, 0.26, 0.02, ink.woodLight, 2, 0.42, 0.4, 9);
-		b.rod([2, 0.44, 0.4], [2.32, 0.95, 0.4], 0.025, ink.woodTop);
-		b.box(0.2, 0.12, 0.04, ink.steelLight, 1.98, 0.4, 0.4, [0, 0, -0.5]);
+		b.cyl(0.3, 0.34, 0.42, ink.bark, 1.4, 0, 0.45, 9);
+		b.cyl(0.26, 0.26, 0.02, ink.woodLight, 1.4, 0.42, 0.45, 9);
+		b.rod([1.4, 0.44, 0.45], [1.72, 0.95, 0.45], 0.025, ink.woodTop);
+		b.box(0.2, 0.12, 0.04, ink.steelLight, 1.38, 0.4, 0.45, [0, 0, -0.5]);
 	});
 	jungle(b, glow, grass, {
 		at,
