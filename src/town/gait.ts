@@ -2,7 +2,7 @@
 const RAMP = 0.4;
 /** How fast monkeys turn on the spot, for each second, and how fast their feet go then. */
 const TURN = 2.7;
-const SHUFFLE = 6.5;
+export const SHUFFLE = 6.5;
 
 const ramp = (far: number, speed: number) => Math.min(RAMP, far / speed);
 /** How many seconds it takes to walk this `far` from standing to standing. */

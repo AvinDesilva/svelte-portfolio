@@ -653,6 +653,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		door: 'armchair',
 		ask: 'byArmchair',
 		next: ['nap on the table', 'reading at the bookcase'],
+		mime: 'read',
 		fills: 'rest',
 		// Over the corner of the chair
 		tail: [1.6, 0.8, 1],
@@ -722,6 +723,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		facing: Math.PI,
 		door: 'nap',
 		next: ['looking for a book'],
+		deaf: true,
 		fills: 'rest',
 		settle(who) {
 			who.sit(0.42);
@@ -769,6 +771,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'byListening',
 		swivel: 1.4,
 		next: ['globe', 'looking for a book'],
+		mime: 'read',
 		fills: 'play',
 		tool: picture,
 		settle(who) {
@@ -790,6 +793,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'southEast',
 		swivel: 1.4,
 		next: ['armchair', 'reading at the bookcase'],
+		mime: 'read',
 		fills: 'play',
 		tail: [0, 0.4, 1.4],
 		tool: bookTool(crew, '#27597c', 3.7, y + 0.02, 1.7),
@@ -810,6 +814,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		door: 'globe',
 		ask: 'byGlobe',
 		next: ['looking for a book', 'studying'],
+		mime: 'big',
 		fills: 'learn',
 		act(who, t) {
 			// A push now and then, and in between it watches the world go round
@@ -872,8 +877,9 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'bySorting',
 		swivel: 1.4,
 		next: ['typewriter', 'writing'],
+		mime: 'read',
 		fills: 'play',
-		tail: [0.8, -1.6, -1],
+		tail: [0, -0.8, -0.4],
 		tool: page,
 		settle(who) {
 			who.squat();
@@ -934,6 +940,7 @@ function outdoors(crew: Troop, life: Life) {
 		facing: 1.4,
 		door: 'watering',
 		next: ['armchair', 'nap on the table'],
+		mime: 'eat',
 		fills: 'make',
 		tail: [0.4],
 		tool: can,
@@ -1012,7 +1019,7 @@ const trail: Trail = {
 		byWriting: [-1.75, -0.67],
 		byStudying: [2.4, -0.33],
 		byTypewriter: [0.3, 2.35],
-		byListening: [2, 1.02],
+		byListening: [2, 0.9],
 		byGlobe: [4.5, -0.45],
 		byShelf: [0.15, -2.7],
 		bySearch: [-1.85, -2.45],

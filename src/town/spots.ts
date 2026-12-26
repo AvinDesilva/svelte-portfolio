@@ -3,6 +3,7 @@ import type { Size, Troop } from './crowd';
 import { smooth } from './ease';
 import { openBook } from './props';
 import { SIZE, type Monkey, type Stance } from './monkey';
+import type { Mime } from './talk';
 
 /** Seconds to take a tool, or to put it down. */
 const REACH = 0.6;
@@ -28,7 +29,7 @@ export class Tool {
 	/** `at` and `turn` are where it lies when nobody uses it. */
 	constructor(
 		private troop: Troop,
-		private on: 'hand' | 'body',
+		readonly on: 'hand' | 'body',
 		private at: Size,
 		private turn: Size = [0, 0, 0]
 	) {
@@ -128,6 +129,10 @@ export interface Job {
 	swivel?: number;
 	/** The names of other jobs that make sense right after this one. */
 	next?: string[];
+	/** Whoever is there hears nobody. */
+	deaf?: boolean;
+	/** How others show it when they talk about it. Left out, that follows from what it is good for. */
+	mime?: Mime;
 	/** What it is good for. */
 	fills: Need;
 	tool?: Tool;
@@ -147,6 +152,12 @@ export class Spot {
 	private from: Stance | null = null;
 	private since = -Infinity;
 	private over = 0;
+	/** How much the work rests, from 0 to 1, how long it has rested in all, and when that was. */
+	rest = 0;
+	private rested = 0;
+	/** Set by whoever adds to the pose of the work, which then starts afresh. */
+	mixed = false;
+	private last = 0;
 
 	constructor(
 		troop: Troop,
@@ -159,6 +170,7 @@ export class Spot {
 	take(who: Monkey, over = 0, t = -Infinity) {
 		if (this.who) throw new Error(`${this.job.name} is taken`);
 		this.who = who;
+		this.rest = this.rested = 0;
 		this.over = over;
 		this.since = t;
 		this.from = over ? who.stance() : null;
@@ -193,11 +205,15 @@ export class Spot {
 	private work(who: Monkey, t: number) {
 		const { job, from } = this;
 		// The last moment left it somewhere in between, so the work starts again from its beginning.
-		if (from) this.start(who);
+		if (from || this.mixed) this.start(who);
+		this.mixed = false;
 		// Whoever looks at something else turns these
 		who.root.rotation.y = job.facing;
 		who.head.rotation.set(0, 0, 0);
-		job.act?.(who, t);
+		const step = t - this.last;
+		this.last = t;
+		if (step > 0 && step < 0.5) this.rested += step * this.rest;
+		job.act?.(who, t - this.rested);
 		if (!from) return;
 		const k = (t - this.since) / this.over;
 		if (k >= 1) this.from = null;
