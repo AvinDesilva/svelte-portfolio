@@ -153,28 +153,41 @@ export function clouds() {
 				float billow(vec2 p) {
 					return noise(p) * 0.68 + noise(p * 2.03 + 17.0) * 0.27;
 				}
-				// Winds the air up around one point in each square, some one way and some the other. This makes the curls.
-				vec2 curl(vec2 p, float cell) {
+				// Winds the air up around one point in each square, some one way and some the other. The last two numbers
+				// are how strong the whirl is here, and where this is on its arm.
+				vec4 whirl(vec2 p, float cell, float turns) {
+					// Every other column is moved down by half, so that the whirls don't stand in rows.
+					float down = mod(floor(p.x / cell), 2.0) * cell * 0.5;
+					p.y += down;
 					vec2 id = floor(p / cell);
 					float r = dice(id + 7.0);
-					vec2 eye = (id + 0.4 + 0.2 * vec2(r, dice(id + 19.0))) * cell;
+					float way = r > 0.5 ? 1.0 : -1.0;
+					float wide = cell * (0.38 + 0.1 * dice(id + 3.0));
+					vec2 eye = (id + 0.47 + 0.06 * vec2(r, dice(id + 19.0))) * cell;
 					vec2 d = p - eye;
-					float far = max(0.0, 1.0 - length(d) / (cell * 0.4));
-					float a = far * far * (r > 0.5 ? 1.0 : -1.0) * (5.0 + 2.0 * sin(time * 0.06 + r * 40.0));
-					return eye + mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+					float reach = length(d) / wide;
+					float near = max(0.0, 1.0 - reach);
+					// One long arm that winds in to the middle, evenly, and keeps turning
+					float arm = atan(d.y, d.x) + way * (15.0 * pow(reach, 0.85) - time * 0.6) + r * 40.0;
+					float a = near * near * way * turns;
+					p = eye + mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+					p.y -= down;
+					return vec4(p, smoothstep(0.0, 0.58, near), arm);
 				}
 				void main() {
 					// Drifting with the wind
 					vec2 p = ground - vec2(time * 0.8, 0.0);
-					p = curl(curl(p, 17.0) + 8.0, 27.0) * vec2(0.05, 0.075);
+					vec4 big = whirl(p + 8.0, 19.0, 6.0);
+					p = whirl(big.xy, 11.0, 4.0).xy * vec2(0.05, 0.075);
 					float n = billow(p + vec2(0.0, time * 0.012));
 					float phase = p.x * 1.4 + p.y * 7.0 + n * 7.5 + time * 0.05;
-					float band = 0.5 + 0.5 * sin(phase);
+					float band = 0.5 + 0.5 * mix(sin(phase), sin(big.w), big.z);
+					float edge = 0.5 + 0.5 * mix(sin(phase + 0.75), sin(big.w + 0.6), big.z);
 					// Clear air between banks of cloud
-					float bank = smoothstep(0.24, 0.56, billow(p * 0.7 + 31.0));
+					float bank = max(smoothstep(0.24, 0.56, billow(p * 0.7 + 31.0)), big.z);
 					float body = smoothstep(0.15, 0.95, band) * bank;
 					// Each band is brightest along one side, like a fold that catches the moon.
-					float crest = smoothstep(0.72, 1.0, 0.5 + 0.5 * sin(phase + 0.75)) * body;
+					float crest = smoothstep(0.72, 1.0, edge) * body;
 					float near = glow * exp(-4.0 * length((screen - pointer) * vec2(wide, 1.0)));
 					gl_FragColor = vec4(body, crest, near, 1.0);
 				}`,
@@ -192,7 +205,7 @@ export function clouds() {
 		/** Draws them as `camera` sees them. `sunk` is how far they still have to rise. */
 		draw(renderer: WebGLRenderer, camera: OrthographicCamera, t: number, sunk: number) {
 			const { width, height } = renderer.getDrawingBufferSize(size);
-			picture.setSize(Math.ceil(width / 4), Math.ceil(height / 4));
+			picture.setSize(Math.ceil(width / 3), Math.ceil(height / 3));
 			uniforms.time.value = t;
 			uniforms.deep.value = DEEP + sunk;
 			uniforms.wide.value = width / height;

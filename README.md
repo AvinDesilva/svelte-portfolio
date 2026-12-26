@@ -41,7 +41,7 @@ download.
 - **One lamp per island, one per pixel.** Use `pools` for more lamplight. Never add a light from three.js: every pixel
   on every island would pay for it.
 - **No new materials.** Take one from `looks.ts`. Each new one is another shader to prepare while the page opens.
-- **Clouds are drawn small.** They are soft, so they are worked out for one pixel in sixteen and stretched.
+- **Clouds are drawn small.** They are soft, so they are worked out for one pixel in nine and stretched.
 - **Nothing is made anew on each frame.** Work things out once, outside the function that moves an animal.
 
 Shadows are drawn once and kept. The loop runs at half speed until something is touched, stops while the tab is hidden
