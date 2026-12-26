@@ -10,6 +10,7 @@
 		"check": "tsc --noEmit",
 		"lint": "prettier --check .",
 		"budget": "node scripts/budget.mjs",
+		"trial": "node scripts/trial.mjs",
 		"format": "prettier --write ."
 	},
 	"dependencies": {

@@ -28,6 +28,7 @@ import { bananaShape, ENDS, PEEL } from './banana';
 import { bib, shirt, sleeve, waist } from './clothes';
 import { cap, hardHat } from './hats';
 import { faceShape, mouthShape } from './face';
+import type { Spot } from './spots';
 
 /** Length of a monkey's upper arm, and of its lower one. */
 export const ARM = 0.44;
@@ -158,6 +159,8 @@ export class Troop {
 	node = new Group();
 	animals: Creature[] = [];
 	hung: [Part, Hung][] = [];
+	/** Places where any animal of this troop can do something. */
+	spots: Spot[] = [];
 	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */
 	act: (t: number, lit: number) => void = () => {};
 
@@ -170,7 +173,14 @@ export class Troop {
 	}
 
 	/** Hangs a shape on a joint, so it moves with it. */
-	hang(part: Part, on: Object3D, color: string, size: Size, at: Size, turn: Size) {
+	hang(
+		part: Part,
+		on: Object3D,
+		color: string,
+		size: Size,
+		at: Size = [0, 0, 0],
+		turn: Size = [0, 0, 0]
+	) {
 		const m = new Matrix4().compose(
 			new Vector3(...at),
 			new Quaternion().setFromEuler(new Euler(...turn)),
@@ -183,7 +193,7 @@ export class Troop {
 	loose(part: Part, color: string, size: Size = [1, 1, 1]) {
 		const o = new Object3D();
 		this.node.add(o);
-		this.hang(part, o, color, size, [0, 0, 0], [0, 0, 0]);
+		this.hang(part, o, color, size);
 		return o;
 	}
 
@@ -307,6 +317,7 @@ export class Crowd {
 			this.gather(shown);
 		for (const one of shown) {
 			one.act(t, lit);
+			for (const spot of one.spots) spot.move(t);
 			one.animals.forEach((a, i) => a.idle?.(t, i));
 			one.node.updateMatrixWorld(true);
 		}

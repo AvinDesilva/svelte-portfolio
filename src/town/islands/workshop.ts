@@ -25,6 +25,7 @@ import { greatTree, potted } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { toolbox } from '../props';
 import { rootedAt } from '../roots';
+import { bookTool, Spot, Tool, type Trail } from '../spots';
 import { stroll } from '../walkers';
 import type { Island } from '.';
 
@@ -115,6 +116,9 @@ function landscape(b: Batch, glow: Batch) {
 /** How wide the mouth is while eating: open for the bite, from 0 to 1, and chewing after it. */
 const chew = (bite: number, t: number) =>
 	bite > 0.7 ? (bite - 0.7) / 0.3 : Math.max(0, Math.sin(t * 9)) * 0.25;
+
+/** Ears a little back, for work that takes care. */
+const careful = (who: Monkey) => void who.look(0, 0, -0.35);
 
 /** What stands in the workshop, and what its monkeys do there. */
 function furnish(room: Room, crew: Troop) {
@@ -435,24 +439,11 @@ function furnish(room: Room, crew: Troop) {
 
 	const y = FLOOR;
 	const player = new Monkey(crew, { fur: '#5e3d2a', bib: ink.navy, top: '#3f9ac0' });
-	player.place(ax - 0.5, y, az + 0.98, Math.PI);
 	const judge = new Monkey(crew, { fur: '#8c5230', top: '#b8434a', glasses: true });
-	judge.place(ax + 1.45, y, az, -Math.PI / 2);
-	judge.hang('box', judge.hands[1], ink.paper, [0.16, 0.22, 0.02], [0, -0.05, 0.05]);
 	const counter = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.leaf });
-	counter.place(2.75, y, -0.88, Math.PI);
-	counter.hang('disc', counter.hands[1], ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
-
 	const planer = new Monkey(crew, { fur: '#7a4a2c', bib: ink.navy, top: ink.red, cap: ink.navy });
-	planer.place(-2.45, y, 1.18, 0);
-	planer.hang('box', planer.hands[1], ink.steel, [0.16, 0.08, 0.32], [0, -0.06, 0.04]);
 	const carver = new Monkey(crew, { fur: '#4a3226', top: ink.orange, cap: ink.red });
-	carver.place(-3.3, y, 3.0, Math.PI);
-	carver.hang('box', carver.hands[1], ink.steelLight, [0.04, 0.05, 0.3], [0, -0.03, 0.16]);
 	const drafter = new Monkey(crew, { fur: '#a2673a', top: ink.orange, cap: ink.navy });
-	drafter.place(-3.75, y, 0.35, -Math.PI / 2);
-	drafter.hang('box', drafter.hands[1], ink.gold, [0.025, 0.2, 0.025], [0, -0.05, 0.04]);
-
 	const hammerer = new Monkey(crew, {
 		fur: '#c07a3a',
 		face: '#ffc79c',
@@ -460,9 +451,6 @@ function furnish(room: Room, crew: Troop) {
 		cap: ink.gold,
 		hard: true
 	});
-	hammerer.place(hx + 1.35, y, hz + 0.35, -Math.PI / 2);
-	hammerer.hang('box', hammerer.hands[1], ink.woodDark, [0.05, 0.05, 0.46], [0, 0, 0.18]);
-	hammerer.hang('box', hammerer.hands[1], ink.steel, [0.1, 0.24, 0.12], [0, 0, 0.4]);
 	const climber = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
 	climber.place(hx + 0.25, y + 1.46, hz + 0.05, 0).sit(0.42);
 	climber.hang('box', climber.hands[1], ink.steelLight, [0.07, 0.26, 0.07], [0, -0.08, 0]);
@@ -470,49 +458,128 @@ function furnish(room: Room, crew: Troop) {
 	snacker.place(4.4, y + 1.03, -1.2, 0.5).sit(0.2);
 	snacker.snack();
 
-	// Ears a little back, for work that takes care
-	for (const who of [planer, carver, drafter]) who.look(0, 0, -0.35);
-	judge.look(0, 0, 0.4);
+	new Spot(crew, {
+		name: 'battle table',
+		at: [ax - 0.5, y, az + 0.98],
+		facing: Math.PI,
+		door: 'battle',
+		act(who, t) {
+			const think = Math.sin(t * 0.9);
+			who.work(1, -1.1 + Math.max(0, think) * -0.2, -0.4);
+			who.work(0, -0.3, -2, 0.25);
+			who.body.rotation.x = 0.14;
+			who.head.rotation.set(0.2, think * 0.14, 0);
+		}
+	}).take(player);
+
+	const card = new Tool(crew, 'hand', [ax + 0.1, y + 0.82, az + 0.36], [quarter, 0, 0.3]);
+	crew.hang('box', card.node, ink.paper, [0.16, 0.22, 0.02], [0, -0.05, 0.05]);
+	new Spot(crew, {
+		name: 'judging the battle',
+		at: [ax + 1.45, y, az],
+		facing: -quarter,
+		door: 'judge',
+		tool: card,
+		settle: (who) => who.look(0, 0, 0.4),
+		act(who, t) {
+			who.work(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.1);
+			who.work(0, -0.6, -0.9);
+			who.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.2, 0);
+		}
+	}).take(judge);
+
+	const coin = new Tool(crew, 'hand', [2.95, y + 0.76, -1.42]);
+	crew.hang('disc', coin.node, ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
+	new Spot(crew, {
+		name: 'counting coins',
+		at: [2.75, y, -0.88],
+		facing: Math.PI,
+		door: 'coins',
+		tool: coin,
+		act(who, t) {
+			const c = (t * 0.45) % 1;
+			const lift = Math.sin(c * Math.PI);
+			who.work(1, -1.05 - lift * 0.5, -0.4 + lift * 0.16);
+			who.work(0, -0.9, -0.5);
+			who.head.rotation.x = 0.13 - lift * 0.14;
+		}
+	}).take(counter);
+
+	const plane = new Tool(crew, 'hand', [-2.85, y + 0.85, 1.8], [0, quarter, 0]);
+	crew.hang('box', plane.node, ink.steel, [0.16, 0.08, 0.32], [0, -0.06, 0.04]);
+	new Spot(crew, {
+		name: 'planing',
+		at: [-2.45, y, 1.18],
+		facing: 0,
+		door: 'planing',
+		tool: plane,
+		settle: careful,
+		act(who, t) {
+			const push = Math.sin(t * 2.6);
+			who.body.rotation.x = 0.3 + push * 0.05;
+			who.work(1, -1.15 - push * 0.11, -0.25 + push * 0.11);
+			who.work(0, -1.05 - push * 0.11, -0.35 + push * 0.11);
+			who.head.rotation.x = 0.1;
+		}
+	}).take(planer);
+
+	const chisel = new Tool(crew, 'hand', [-3.8, y + 0.79, 2.15]);
+	crew.hang('box', chisel.node, ink.steelLight, [0.04, 0.05, 0.3], [0, -0.03, 0.16]);
+	new Spot(crew, {
+		name: 'carving',
+		at: [-3.3, y, 3.0],
+		facing: Math.PI,
+		door: 'carving',
+		tool: chisel,
+		settle: careful,
+		act(who, t) {
+			const chip = Math.max(0, Math.sin(t * 5)) * 0.1;
+			who.body.rotation.x = 0.24;
+			who.work(1, -1.1 - chip, -0.5);
+			who.work(0, -1.05, -0.45);
+			who.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.17, 0);
+		}
+	}).take(carver);
+
+	const pencil = new Tool(crew, 'hand', [-3.95, y + 0.81, 0.25], [quarter, 0, 0]);
+	crew.hang('box', pencil.node, ink.gold, [0.025, 0.2, 0.025], [0, -0.05, 0.04]);
+	new Spot(crew, {
+		name: 'drawing desk',
+		at: [-3.75, y, 0.35],
+		facing: -quarter,
+		door: 'drawing',
+		tool: pencil,
+		settle: careful,
+		act(who, t) {
+			who.body.rotation.x = 0.16;
+			who.work(1, -1.05 + Math.sin(t * 3) * 0.033, -0.4, Math.sin(t * 1.4) * 0.12);
+			who.work(0, -0.95, -0.4);
+			who.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.2;
+		}
+	}).take(drafter);
+
+	const hammer = new Tool(crew, 'hand', [hx + 0.65, y + 0.27, hz + 0.05]);
+	crew.hang('box', hammer.node, ink.woodDark, [0.05, 0.05, 0.46], [0, 0, 0.18]);
+	crew.hang('box', hammer.node, ink.steel, [0.1, 0.24, 0.12], [0, 0, 0.4]);
+	new Spot(crew, {
+		name: 'hammering',
+		at: [hx + 1.35, y, hz + 0.35],
+		facing: -quarter,
+		door: 'hammering',
+		tool: hammer,
+		act(who, t) {
+			const beat = (t * 1.5) % 1;
+			const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
+			who.work(1, -0.85 - swing * 0.95, -0.5 - swing * 0.35, swing * 0.4);
+			who.work(0, -1.15, -0.25);
+			// Lays its ears back at each blow
+			who.look(swing * 0.4, 0, swing * 0.9 - 0.6);
+		}
+	}).take(hammerer);
 
 	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
 	return (t: number, lit: number) => {
-		const think = Math.sin(t * 0.9);
-		player.work(1, -1.1 + Math.max(0, think) * -0.2, -0.4);
-		player.work(0, -0.3, -2, 0.25);
-		player.body.rotation.x = 0.14;
-		player.head.rotation.set(0.2, think * 0.14, 0);
-		judge.work(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.1);
-		judge.work(0, -0.6, -0.9);
-		judge.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.2, 0);
-
-		const c = (t * 0.45) % 1;
-		const lift = Math.sin(c * Math.PI);
-		counter.work(1, -1.05 - lift * 0.5, -0.4 + lift * 0.16);
-		counter.work(0, -0.9, -0.5);
-		counter.head.rotation.x = 0.13 - lift * 0.14;
-
-		const push = Math.sin(t * 2.6);
-		planer.body.rotation.x = 0.3 + push * 0.05;
-		planer.work(1, -1.15 - push * 0.11, -0.25 + push * 0.11);
-		planer.work(0, -1.05 - push * 0.11, -0.35 + push * 0.11);
-		planer.head.rotation.x = 0.1;
-		const chip = Math.max(0, Math.sin(t * 5)) * 0.1;
-		carver.body.rotation.x = 0.24;
-		carver.work(1, -1.1 - chip, -0.5);
-		carver.work(0, -1.05, -0.45);
-		carver.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.17, 0);
-		drafter.body.rotation.x = 0.16;
-		drafter.work(1, -1.05 + Math.sin(t * 3) * 0.033, -0.4, Math.sin(t * 1.4) * 0.12);
-		drafter.work(0, -0.95, -0.4);
-		drafter.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.2;
-
-		const beat = (t * 1.5) % 1;
-		const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
-		hammerer.work(1, -0.85 - swing * 0.95, -0.5 - swing * 0.35, swing * 0.4);
-		hammerer.work(0, -1.15, -0.25);
-		// Lays its ears back at each blow
-		hammerer.look(swing * 0.4, 0, swing * 0.9 - 0.6);
 		const tap = Math.abs(Math.sin(t * 3.4));
 		climber.work(1, -0.5 - tap * 0.4, -0.7);
 		climber.work(0, -0.5, -0.5);
@@ -548,8 +615,19 @@ function outdoors(crew: Troop) {
 		}
 	});
 	const outside = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
-	outside.place(-0.8, 0, 6.5, 0.7).squat();
-	outside.book(ink.navy);
+	new Spot(crew, {
+		name: 'reading in the grass',
+		at: [-0.8, 0, 6.5],
+		facing: 0.7,
+		door: 'grass',
+		tool: bookTool(crew, ink.navy, -1.5, 0.04, 6.35),
+		settle(who) {
+			who.squat().holdBook();
+		},
+		act(who, t) {
+			who.head.rotation.y = Math.sin(t * 0.7) * 0.17;
+		}
+	}).take(outside);
 	// On the deck in the big tree
 	const lookout = new Monkey(crew, { fur: '#4a3226' });
 	lookout.place(deck.x, deck.y, deck.z, 0.7).sit(0.1);
@@ -577,7 +655,6 @@ function outdoors(crew: Troop) {
 
 	return (t: number) => {
 		fetch(t);
-		outside.head.rotation.y = Math.sin(t * 0.7) * 0.17;
 		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
 		lookout.eat(bite);
 		lookout.look(chew(bite, t), 0, 0.8);
@@ -592,6 +669,65 @@ function outdoors(crew: Troop) {
 		swinger.knees[0].rotation.x = swinger.knees[1].rotation.x = 0.7;
 	};
 }
+
+/** Where monkeys can walk. */
+const trail: Trail = {
+	points: {
+		westGate: [-5, -2.05],
+		westRoom: [-3.4, -2.1],
+		northRoom: [0.4, -2.1],
+		northGate: [0.45, -4],
+		judge: [0.4, -1.05],
+		middle: [0.35, 0.35],
+		battle: [-2.4, 0.35],
+		planing: [-2.45, 0.45],
+		drawing: [-3.1, 0.4],
+		coins: [2.75, 0],
+		hammering: [3.1, 1.3],
+		eastRoom: [3.2, 0.4],
+		eastGate: [5, 0.4],
+		between: [-0.45, 1.2],
+		southRoom: [-0.45, 3],
+		southGate: [-0.5, 4],
+		besideBucket: [-1.75, 2.91],
+		carving: [-2.4, 3.05],
+		bridgeOut: [7.5, 0.4],
+		bridgeBack: [7, 4.9],
+		east: [6.6, 0.1],
+		outSouthEast: [3.4, 5.05],
+		south: [-0.5, 5.1],
+		grass: [-0.5, 5.6],
+		outSouthWest: [-6.05, 4.95],
+		outWest: [-6.05, 3.4],
+		west: [-6.05, -2.05],
+		outNorthWest: [-6.05, -4.95],
+		north: [0.45, -4.95],
+		outNorthEast: [5.6, -4.75],
+		outEast: [6.4, -3]
+	},
+	ways: [
+		[
+			'westGate',
+			'westRoom',
+			'northRoom',
+			'judge',
+			'middle',
+			'coins',
+			'eastRoom',
+			'eastGate',
+			'east'
+		],
+		['northRoom', 'northGate', 'north'],
+		['middle', 'battle', 'planing', 'drawing'],
+		['eastRoom', 'hammering'],
+		['middle', 'between', 'southRoom', 'southGate', 'south', 'grass'],
+		['southRoom', 'besideBucket', 'carving'],
+		['east', 'bridgeOut'],
+		['bridgeBack', 'outSouthEast', 'south', 'outSouthWest', 'outWest', 'west', 'outNorthWest'],
+		['outNorthWest', 'north', 'outNorthEast', 'outEast', 'east'],
+		['west', 'westGate']
+	]
+};
 
 export const workshop: Island = {
 	id: 'workshop',
@@ -613,6 +749,7 @@ export const workshop: Island = {
 		'battle-review': { label: [-2.2, 2.7, -1.2], look: [-1.9, 1.1, -1.05] },
 		'tup-calculator': { label: [2.7, 2.9, -2], look: [2.9, 1.2, -2] }
 	},
+	trail,
 	land: ({ land, glow }) => landscape(land, glow),
 	furnish({ room, glow }, crew) {
 		const acts = [furnish({ b: room, glow }, crew), outdoors(crew)];

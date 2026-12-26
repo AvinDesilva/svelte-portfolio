@@ -24,6 +24,8 @@ jobs:
       - run: npm run lint
       # Fails when an island or animal is too heavy for a phone.
       - run: npm run budget
+      # Fails when a monkey can't do a job, or a way leads through furniture.
+      - run: npm run trial
       # Its addresses are relative, so the same build works on github.io and on a domain of its own.
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5

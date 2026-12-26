@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import type { Troop } from '../crowd';
 import type { Batch } from '../kit';
 import type { Hook } from '../signs';
+import { Trails, type Trail } from '../spots';
 import { library } from './library';
 import { workshop } from './workshop';
 
@@ -42,6 +43,8 @@ export interface Island {
 	pools: [x: number, z: number, wide: number][];
 	/** For each project or note, by its id in index.html: where its label floats, and the point to look at up close. */
 	benches: Record<string, { label: Spot; look: Spot }>;
+	/** Where monkeys can walk on it, to each spot and to the bridges. */
+	trail: Trail;
 	land(parts: Parts): void;
 	/** Furnishes it and brings its animals. Returns what moves them, which isn't called while they are off screen. */
 	furnish(parts: Parts, crew: Troop): (t: number, lit: number) => void;
@@ -49,6 +52,15 @@ export interface Island {
 
 /** Every island there is. Camera, clicks, signs, light, shadows and fireflies all follow from this list. */
 export const islands: Island[] = [workshop, library];
+
+/** The way from any spot to any other. */
+export function trails() {
+	const all = new Trails(islands);
+	// Two monkeys can't pass each other between the ropes, so each bridge leads one way.
+	all.link('workshop:bridgeOut', 'library:bridgeOut');
+	all.link('library:bridgeBack', 'workshop:bridgeBack');
+	return all;
+}
 
 /** The view of all islands together, and the one for a phone held upright. Widen both for a new island. */
 export const overview: View = { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, turn: 0 };

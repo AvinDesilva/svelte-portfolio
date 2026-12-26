@@ -2,6 +2,7 @@ import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
 import { BUTTON } from './clothes';
 import { MOUTH, onFace, SKULL } from './face';
+import { openBook } from './props';
 
 export interface Look {
 	fur: string;
@@ -26,7 +27,7 @@ const TAILS = ['tailHook', 'tailCoil', 'tailWave'] as const;
 export type Tail = (typeof TAILS)[number];
 
 /** How much bigger a monkey is drawn than it is measured below, and how high its hips are. */
-const SIZE = 1.22;
+export const SIZE = 1.22;
 const HIPS = 0.38;
 /** From the hip to the ankle, and how high the ankle is when the foot is flat on the ground. */
 const LEG = 0.3;
@@ -78,6 +79,19 @@ function pacing(phase: number) {
 	};
 }
 
+/** How a whole monkey is at one moment: where it is and how all of its joints are turned. */
+export interface Stance {
+	turns: Quaternion[];
+	at: Vector3;
+	facing: number;
+	/** Where the body is over the feet, and how much of its length the clothes have. */
+	body: Vector3;
+	clothes: Vector3;
+	tail: number;
+	mouth: number;
+	drowsy: number;
+}
+
 /** One monkey: joints that can be turned, with shapes hung on them. */
 export class Monkey extends Creature {
 	size = SIZE;
@@ -100,6 +114,8 @@ export class Monkey extends Creature {
 	private hat: boolean;
 	private lids: Object3D;
 	private jaw: Object3D;
+	/** How wide the mouth is open, from 0 to 1. */
+	private mouth = 0;
 	/** How far the eyes are shut between blinks, from 0 to 1. */
 	private drowsy = 0;
 	/** How far the ears are up, from -1 to 1, and how far they have got. */
@@ -312,6 +328,7 @@ export class Monkey extends Creature {
 	 */
 	look(mouth = 0, drowsy = 0, ears = 0) {
 		this.perk = ears;
+		this.mouth = mouth;
 		// Shut, only the smile is left.
 		if (mouth > 0.04) this.jaw.scale.set(1, mouth, 1);
 		else this.jaw.scale.setScalar(0.0001);
@@ -342,6 +359,53 @@ export class Monkey extends Creature {
 		}
 		this.tail.rotation.x = TAIL_UP;
 		return this;
+	}
+
+	/** Stands still with nothing to do, whatever it did before. */
+	stand() {
+		for (const o of this.turning()) o.rotation.set(0, 0, 0);
+		this.root.rotation.set(0, 0, 0);
+		this.body.position.set(0, HIPS, 0);
+		this.clothes.scale.setScalar(1);
+		this.tail.rotation.x = 0;
+		this.rest();
+		return this.look();
+	}
+
+	/** The joints that a pose turns. The tail, ears and hair move by themselves. */
+	private turning() {
+		const { body, head, arms, elbows, hands, hips, knees, ankles } = this;
+		return [body, head, ...arms, ...elbows, ...hands, ...hips, ...knees, ...ankles];
+	}
+
+	/** How it is right now, to `ease` away from. */
+	stance(): Stance {
+		return {
+			turns: this.turning().map((o) => o.quaternion.clone()),
+			at: this.root.position.clone(),
+			facing: this.root.rotation.y,
+			body: this.body.position.clone(),
+			clothes: this.clothes.scale.clone(),
+			tail: this.tail.rotation.x,
+			mouth: this.mouth,
+			drowsy: this.drowsy
+		};
+	}
+
+	/** Puts the whole body between an earlier stance, at 0, and the pose it has now, at 1. */
+	ease(from: Stance, k: number) {
+		const { root, body, clothes, tail } = this;
+		const back = 1 - k;
+		this.turning().forEach((o, i) => o.quaternion.slerp(from.turns[i], back));
+		root.position.lerp(from.at, back);
+		// The short way round
+		const turn = from.facing - root.rotation.y;
+		root.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * back;
+		body.position.lerp(from.body, back);
+		clothes.scale.lerp(from.clothes, back);
+		tail.rotation.x += (from.tail - tail.rotation.x) * back;
+		const { mouth, drowsy, perk } = this;
+		this.look(mouth + (from.mouth - mouth) * back, drowsy + (from.drowsy - drowsy) * back, perk);
 	}
 
 	reach(side: 0 | 1, arm: number, elbow: number, out = 0) {
@@ -519,30 +583,18 @@ export class Monkey extends Creature {
 		this.level(1);
 	}
 
-	/** An open book held by its sides in both hands, with the pages towards the face. */
+	/** An open book of its own that it always holds. */
 	book(cover: string) {
-		const held = new Object3D();
-		held.position.set(0, 0.07, 0.52);
-		held.rotation.set(0.75, Math.PI, 0);
-		this.body.add(held);
-		for (const s of [-1, 1]) {
-			const half = new Object3D();
-			half.rotation.y = s * -0.3;
-			held.add(half);
-			this.hang('box', half, cover, [0.21, 0.29, 0.025], [s * 0.105, 0, 0]);
-			this.hang('box', half, '#fbf6e8', [0.19, 0.26, 0.03], [s * 0.105, 0, 0.012]);
-			for (let i = 0; i < 3; i++)
-				this.hang(
-					'box',
-					half,
-					'#a59c86',
-					[0.13, 0.012, 0.034],
-					[s * 0.105, 0.07 - i * 0.06, 0.013]
-				);
-		}
+		const held = this.joint(this.body);
+		openBook(this.troop, held, cover);
+		this.holdBook();
+		return held;
+	}
+
+	/** Takes an open book by its sides, with the pages towards the face. */
+	holdBook() {
 		this.grab(0, -0.24, 0.05, 0.5);
 		this.grab(1, 0.24, 0.05, 0.5);
 		this.head.rotation.x = 0.22;
-		return held;
 	}
 }
