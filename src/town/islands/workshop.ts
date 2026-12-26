@@ -19,7 +19,7 @@ import { Object3D, Vector3 } from 'three';
 import { ink, seeded, type Batch } from '../kit';
 import { jungle, lawn, rock, room, sand } from '../land';
 import { loop, places } from '../map';
-import { Monkey } from '../monkey';
+import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';
 import { greatTree, potted } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
@@ -527,7 +527,7 @@ function furnish(room: Room, crew: Troop) {
 		snacker.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
 		snacker.look(chew(bite, t), 0, bite * 0.7);
 		snacker.reach(0, 0.3, -2.2);
-		snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.17;
+		snacker.knees[0].rotation.x = KNEES_OUT + Math.sin(t * 2) * 0.17;
 
 		smoke.forEach((s, i) => {
 			const k = (t * 0.16 + i / 4) % 1;
@@ -588,8 +588,7 @@ function outdoors(crew: Troop) {
 		lookout.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
 		lookout.look(chew(bite, t), 0, 0.8);
 		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4;
-		for (const s of [0, 1] as const)
-			lookout.knees[s].rotation.x = 1.3 + Math.sin(t * 2 + s * 3) * 0.14;
+		for (const s of [0, 1] as const) lookout.ankles[s].rotation.x = Math.sin(t * 2 + s * 3) * 0.14;
 		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
 		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.33, -0.3, -0.5);
 		swinger.hips[0].rotation.x = Math.sin(t * 1.5 + 0.5) * 0.4;

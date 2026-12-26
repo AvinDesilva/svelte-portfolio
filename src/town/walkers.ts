@@ -104,7 +104,15 @@ export function travellers(crew: Troop) {
 		);
 	const runner = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.red });
 	const elder = new Monkey(crew, { fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
-	elder.hang('limb', elder.hands[1], ink.woodLight, [0.05, 0.8, 0.05], [0, 0.35, 0.04]);
+	const STICK = 0.52;
+	elder.hang(
+		'disc',
+		elder.hands[1],
+		ink.woodLight,
+		[0.028, STICK + 0.16, 0.028],
+		[0, 0.08 - STICK / 2, 0]
+	);
+	elder.hang('dot', elder.hands[1], ink.woodTop, [0.05, 0.05, 0.05], [0, 0.17, 0]);
 
 	// Keeps its ears up, off the planks
 	courier.look(0, 0, 0.7);
@@ -121,7 +129,7 @@ export function travellers(crew: Troop) {
 			start: 0.82,
 			arms(who, step) {
 				who.swing(0, step);
-				who.reach(1, -0.95 + Math.sin(step) * 0.11, -0.5, 0.15);
+				who.stick(1, step, STICK);
 			}
 		},
 		{

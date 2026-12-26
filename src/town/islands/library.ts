@@ -561,7 +561,7 @@ function furnish(room: Room, crew: Troop) {
 
 	const y = FLOOR;
 	const reader = new Monkey(crew, { fur: '#4a3226', top: '#e2d3ae', glasses: true });
-	reader.place(rx, y, rz + 0.05).sit(0.46);
+	reader.place(rx, y, rz + 0.24).sit(0.46);
 	const book = reader.book('#b8434a');
 	const student = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
 	student.place(-0.45, y, -1.27).sit(0.42);
