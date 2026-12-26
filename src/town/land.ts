@@ -66,11 +66,16 @@ export function ribbon(
 	return g;
 }
 
+/** Whether a bridge passes over any part of the block with its middle here. */
+const underBridge = (x: number, z: number) =>
+	[-0.3, 0, 0.3].some((i) => [-0.3, 0, 0.3].some((j) => onBridge(x + i * CELL, z + j * CELL)));
+
 /**
  * The stone an island is made of: square blocks, deepest in the middle, like a mountain upside down.
- * Returns the height of its top at any spot, or null beside it.
+ * Returns the height of its top at any spot, or null beside it. With `at`, the middle of the island, it leaves out the
+ * loose blocks around the rim that a bridge would run into on its way down.
  */
-export function rock(b: Batch, seed: number, gap?: Vector3) {
+export function rock(b: Batch, seed: number, { gap, at }: { gap?: Vector3; at?: Vector3 } = {}) {
 	const rand = seeded(seed);
 	const n = 7;
 	const blocks = new Map<string, [number, number]>();
@@ -83,6 +88,7 @@ export function rock(b: Batch, seed: number, gap?: Vector3) {
 			const more = rand();
 			// Leave the waterfall a clear drop.
 			if (gap && Math.abs(x - gap.x) < 1.3 && z > gap.z) continue;
+			if (at && inside <= 0.55 && underBridge(at.x + x, at.z + z)) continue;
 			const top = inside > 0.55 ? LEDGE : LEDGE - 0.25 - more * 0.8;
 			if (inside > 0.55 || (inside > -0.45 && chance < 0.62))
 				blocks.set(`${i},${j}`, [top, -1.7 - Math.max(0, inside) ** 0.85 * 1.05 - chance * 1.3]);
@@ -129,7 +135,8 @@ export function rock(b: Batch, seed: number, gap?: Vector3) {
 				[ax - di * e, top + 0.006, az - dj * e],
 				ink.rimEdge
 			);
-			if (!next && rand() < 0.42)
+			const hangs = !next && rand() < 0.42;
+			if (hangs && !(at && underBridge(at.x + x + di * CELL, at.z + z + dj * CELL)))
 				vine(
 					b,
 					(ax + bx) / 2 + di * 0.05,
@@ -387,5 +394,16 @@ export function ropeBridge(bridge: Bridge, planks: Material) {
 		give(Math.min(1, Math.max(0, position.getX(i) / flat)))
 	);
 	mesh.geometry.setAttribute('give', new BufferAttribute(free, 1));
-	return mesh;
+
+	const points = Array.from({ length: position.count }, (_, i) => {
+		const t = Math.min(1, Math.max(0, position.getX(i) / flat));
+		return { t, over: position.getY(i) - along(bridge, t).y };
+	});
+	/** Hangs it between its ends again, after one of them has moved up or down. */
+	const hang = () => {
+		points.forEach(({ t, over }, i) => position.setY(i, along(bridge, t).y + over));
+		position.needsUpdate = true;
+		mesh.geometry.computeBoundingSphere();
+	};
+	return { mesh, hang };
 }

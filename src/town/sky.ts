@@ -19,6 +19,7 @@ import {
 	WebGLRenderTarget
 } from 'three';
 import { Batch, ink } from './kit';
+import { places } from './map';
 
 /** Which way the wind blows. On the first view that is from left to right. */
 const wind = new Vector3(1, 0, -1).normalize();
@@ -277,9 +278,9 @@ export function birds() {
 	];
 	half.setAttribute('position', new BufferAttribute(new Float32Array(p.flat()), 3));
 	const flocks = [
-		{ n: 5, x: 0, z: 0, rx: 17, rz: 11, y: 6.2, speed: 0.16, from: 3.6 },
-		{ n: 4, x: -11.3, z: 1, rx: 9.5, rz: 8, y: 9.4, speed: -0.25, from: 1 },
-		{ n: 4, x: 11.3, z: -1, rx: 8.5, rz: 10.5, y: 10.6, speed: 0.22, from: 5 }
+		{ n: 5, over: new Vector3(), rx: 17, rz: 11, y: 6.2, speed: 0.16, from: 3.6 },
+		{ n: 4, over: places.workshop, rx: 9.5, rz: 8, y: 9.4, speed: -0.25, from: 1 },
+		{ n: 4, over: places.library, rx: 8.5, rz: 10.5, y: 10.6, speed: 0.22, from: 5 }
 	];
 	const count = flocks.reduce((sum, f) => sum + f.n, 0);
 	const mesh = new InstancedMesh(
@@ -304,9 +305,9 @@ export function birds() {
 					const a = f.from + t * f.speed - way * row * 0.1;
 					const out = 1 + flank * row * 0.075 + Math.sin(t * 0.5 + n) * 0.012;
 					bird.position.set(
-						f.x + Math.cos(a) * f.rx * out,
-						f.y + Math.sin(t * 0.6 + k * 2) * 0.7 + Math.sin(t * 1.3 + n * 2) * 0.15,
-						f.z + Math.sin(a) * f.rz * out
+						f.over.x + Math.cos(a) * f.rx * out,
+						f.over.y + f.y + Math.sin(t * 0.6 + k * 2) * 0.7 + Math.sin(t * 1.3 + n * 2) * 0.15,
+						f.over.z + Math.sin(a) * f.rz * out
 					);
 					bird.rotation.set(0, Math.atan2(-Math.sin(a) * f.rx * way, Math.cos(a) * f.rz * way), 0);
 					bird.scale.setScalar(size);

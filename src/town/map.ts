@@ -6,6 +6,8 @@ export const places = {
 	workshop: new Vector3(-11.3, 0, 1),
 	library: new Vector3(11.3, 0, -1)
 };
+/** How much of the difference in height each island takes. Together they stay in the middle. */
+const share = { workshop: 0.5, library: -0.5 };
 
 /** The island whose middle is nearest. */
 export function nearest(x: number, z: number) {
@@ -18,21 +20,51 @@ export function nearest(x: number, z: number) {
 export interface Bridge {
 	from: Vector3;
 	to: Vector3;
-	/** How far the middle hangs below the ends. */
+	/** How far the middle hangs below the ends while they are level. */
 	sag: number;
 }
+/** Height of the ends of a bridge above the middle of their island. */
+const END = 0.2;
 /** The rope bridges, from one island to another. */
 export const bridges: Bridge[] = [
-	{ from: new Vector3(-3.8, 0.2, 1.4), to: new Vector3(3.8, 0.2, -1), sag: 1.1 },
-	{ from: new Vector3(-4.3, 0.2, 5.9), to: new Vector3(4.3, 0.2, 3.9), sag: 1.25 }
+	{ from: new Vector3(-3.8, END, 1.4), to: new Vector3(3.8, END, -1), sag: 1.1 },
+	{ from: new Vector3(-4.3, END, 5.9), to: new Vector3(4.3, END, 3.9), sag: 1.25 }
 ];
 
+/**
+ * Puts one island higher than the other by this much, and hangs the bridges to match. Everything is built while they
+ * are level, and `stagger` in index.ts moves it along.
+ */
+export function raise(by: number) {
+	for (const id of Object.keys(places) as (keyof typeof places)[]) places[id].y = by * share[id];
+	for (const { from, to } of bridges)
+		for (const end of [from, to]) end.y = END + nearest(end.x, end.z).y;
+}
+
+/** How much higher one end is when a bridge hangs all the way down from the edge of its cliff. */
+const STEEP = 7;
+/** The part of a bridge that lies on the edge of the upper cliff, and how far it goes down there. */
+const EDGE = { long: 0.12, down: 0.46 };
+/** How deep a steep bridge hangs below a straight line. */
+const BELLY = 2;
+/**
+ * Height `t` of the way over a bridge, before anyone steps on it. A level one hangs between its ends. One that climbs
+ * lies on the edge of the upper cliff, hangs from there, and comes in nearly flat at its lower end.
+ */
+function hangs({ from, to, sag }: Bridge, t: number) {
+	const fall = Math.abs(to.y - from.y);
+	const steep = Math.min(1, fall / STEEP);
+	/** The way from the upper end. */
+	const u = from.y >= to.y ? t : 1 - t;
+	const v = Math.max(0, (u - EDGE.long) / (1 - EDGE.long));
+	const level = fall * u + sag * 4 * u * (1 - u);
+	const hung =
+		EDGE.down * Math.min(1, u / EDGE.long) + (fall - EDGE.down) * v + BELLY * 4 * v * (1 - v);
+	return Math.max(from.y, to.y) - level * (1 - steep) - hung * steep;
+}
+
 /** The point `t` of the way over a bridge, before anyone steps on it. */
-export const along = (b: Bridge, t: number) => {
-	const p = b.from.clone().lerp(b.to, t);
-	p.y -= b.sag * 4 * t * (1 - t);
-	return p;
-};
+export const along = (b: Bridge, t: number) => b.from.clone().lerp(b.to, t).setY(hangs(b, t));
 
 /** The bridge at this spot and how far along it that is. `spare` also counts the ground just before its ends. */
 export function onBridge(x: number, z: number, spare = 0) {
@@ -85,9 +117,9 @@ export function floorAt(x: number, z: number) {
 /** Height of whatever a monkey would stand on here: grass, step, floor or bridge. */
 export function ground(x: number, z: number) {
 	const over = onBridge(x, z);
-	if (over) return over.b.from.y - over.b.sag * 4 * over.t * (1 - over.t) - dip(x, z, over.t);
+	if (over) return hangs(over.b, over.t) - dip(x, z, over.t);
 	const at = nearest(x, z);
-	return floorAt(x - at.x, z - at.z);
+	return at.y + floorAt(x - at.x, z - at.z);
 }
 
 /** A closed path through these points: x and z, seen from the middle of `at` if that is given. */

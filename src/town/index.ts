@@ -21,13 +21,22 @@ import {
 } from 'three';
 import { createControls } from './controls';
 import { Crowd, Troop } from './crowd';
-import { islands, level, overview, upright, type Island, type Parts, type View } from './islands';
+import {
+	islands,
+	level,
+	overview,
+	tall,
+	upright,
+	type Island,
+	type Parts,
+	type View
+} from './islands';
 import { landing } from './islands/library';
 import type { Life } from './life';
 import { Batch, clamp, ink } from './kit';
 import { rim, ropeBridge, strays } from './land';
 import { LAMP, canClear, createLooks } from './looks';
-import { bridges } from './map';
+import { bridges, nearest, raise } from './map';
 import { Monkey } from './monkey';
 import { moods } from './moods';
 import { pelican } from './pelican';
@@ -37,9 +46,18 @@ import { hangSigns, lettering, signTargets } from './signs';
 import { backdrop, balloon, birds, clouds, sail } from './sky';
 import { travellers } from './walkers';
 
+/** Points that go up and down with an island, and how far above its middle they are. */
+const pinned: { point: Vector3; on: Vector3; over: number }[] = [];
+const pin = (point: Vector3, on: Vector3) => {
+	pinned.push({ point, on, over: point.y - on.y });
+	return point;
+};
+
+/** Height of what you look at on an island: a little above the floor. */
+const FOCUS = 0.9;
 /** The view of one island. */
 const viewOf = (island: Island): View => ({
-	at: island.at.clone().setY(0.9),
+	at: island.at.clone().setY(island.at.y + FOCUS),
 	w: 13.6,
 	h: 11,
 	turn: 0
@@ -49,8 +67,8 @@ const closeUps: Record<string, View> = {};
 const labelSpots: Record<string, Vector3> = {};
 for (const { at, benches } of islands)
 	for (const [id, { label, look }] of Object.entries(benches)) {
-		closeUps[id] = { at: new Vector3(...look).add(at), w: 6, h: 4.9, turn: 0 };
-		labelSpots[id] = new Vector3(...label).add(at);
+		closeUps[id] = { at: pin(new Vector3(...look).add(at), at), w: 6, h: 4.9, turn: 0 };
+		labelSpots[id] = pin(new Vector3(...label).add(at), at);
 	}
 
 export interface Options {
@@ -71,6 +89,12 @@ export interface Options {
 	onRisen: () => void;
 }
 
+/** How much higher the workshop floats on a tall, narrow screen, which would stay empty above and below otherwise. */
+const STAGGER = 7;
+/** How much of that a screen of this shape gets: none when it is less than 1.5 times as high as wide. */
+const staggerFor = (width: number, height: number) =>
+	STAGGER * clamp((height / width - 1.5) / 0.4, 0, 1);
+
 const TILT = Math.atan(Math.SQRT1_2);
 /** The clouds are a flat layer, which can't be seen from straight aside. They are never drawn from lower than this. */
 const CLOUD_TILT = 0.39;
@@ -80,12 +104,10 @@ const tiltBy = (hand: number) => {
 	const tilt = TILT + hand;
 	return tilt > TILT ? tilt : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
 };
-/** Height of what you look at on an island: a little above the floor. */
-const FOCUS = 0.9;
 /** How far the middle of the view can be moved. */
 const reach = new Box3().setFromPoints(islands.map(({ at }) => at));
-reach.min.add(new Vector3(-10, -10, -10));
-reach.max.add(new Vector3(10, 8, 10));
+reach.min.add(new Vector3(-10, -10 - STAGGER / 2, -10));
+reach.max.add(new Vector3(10, 8 + STAGGER / 2, 10));
 /** Turns an island's front to the camera, instead of its corner. */
 const FRONT = -Math.PI / 4;
 /** Seconds until everything stands in its place after the page opens. */
@@ -107,37 +129,41 @@ function moonlight() {
 	sun.shadow.normalBias = 0.04;
 	// Nothing that casts a shadow moves once it has risen, so shadows are drawn once and kept.
 	sun.shadow.autoUpdate = false;
-	sun.shadow.needsUpdate = true;
-	// The shadows cover exactly the islands there are.
 	const eye = new Object3D();
 	eye.position.copy(sun.position);
 	eye.lookAt(0, 0, 0);
 	eye.updateMatrixWorld();
 	const back = eye.matrixWorld.clone().invert();
-	const [low, high] = [
-		new Vector3(Infinity, Infinity, Infinity),
-		new Vector3().setScalar(-Infinity)
-	];
-	for (const { at } of islands)
-		for (const x of [-10, 10])
-			for (const y of [-4, 7.5])
-				for (const z of [-11.5, 10]) {
-					const p = new Vector3(x, y, z).add(at).applyMatrix4(back);
-					low.min(p);
-					high.max(p);
-				}
-	// This looks along +z and has its x the other way round than the light's own camera.
-	Object.assign(sun.shadow.camera, {
-		left: -high.x,
-		right: -low.x,
-		top: high.y,
-		bottom: low.y,
-		near: Math.max(0.1, low.z),
-		far: high.z
-	});
-	const side = Math.max(high.x - low.x, high.y - low.y) > 56 ? 4096 : 2048;
+	/** Makes the shadows cover exactly the islands there are, and draws them again. */
+	const cover = () => {
+		const [low, high] = [
+			new Vector3(Infinity, Infinity, Infinity),
+			new Vector3().setScalar(-Infinity)
+		];
+		for (const { at } of islands)
+			for (const x of [-10, 10])
+				for (const y of [-4, 7.5])
+					for (const z of [-11.5, 10]) {
+						const p = new Vector3(x, y, z).add(at).applyMatrix4(back);
+						low.min(p);
+						high.max(p);
+					}
+		// This looks along +z and has its x the other way round than the light's own camera.
+		Object.assign(sun.shadow.camera, {
+			left: -high.x,
+			right: -low.x,
+			top: high.y,
+			bottom: low.y,
+			near: Math.max(0.1, low.z),
+			far: high.z
+		});
+		sun.shadow.camera.updateProjectionMatrix();
+		sun.shadow.needsUpdate = true;
+		return Math.max(high.x - low.x, high.y - low.y);
+	};
+	const side = cover() > 56 ? 4096 : 2048;
 	sun.shadow.mapSize.set(side, side);
-	return sun;
+	return { sun, cover };
 }
 
 /** Pools of lamplight on every floor: soft discs instead of costly lights, all in one draw. */
@@ -158,17 +184,24 @@ function lamplight() {
 		depthWrite: false
 	});
 	const pools = islands.flatMap(({ at, pools }) =>
-		pools.map(([x, z, wide]) =>
-			new Matrix4().makeScale(wide, 1, wide).setPosition(at.x + x, FLOOR + 0.06, at.z + z)
-		)
+		pools.map(([x, z, wide]) => ({ at, x, z, wide }))
 	);
 	const mesh = new InstancedMesh(
 		new PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
 		material,
 		pools.length
 	);
-	pools.forEach((m, i) => mesh.setMatrixAt(i, m));
-	return { mesh, material };
+	const lay = () => {
+		for (const [i, { at, x, z, wide }] of pools.entries())
+			mesh.setMatrixAt(
+				i,
+				new Matrix4().makeScale(wide, 1, wide).setPosition(at.x + x, at.y + FLOOR + 0.06, at.z + z)
+			);
+		mesh.instanceMatrix.needsUpdate = true;
+		mesh.computeBoundingSphere();
+	};
+	lay();
+	return { mesh, material, lay };
 }
 
 /** Fireflies over one island. */
@@ -255,16 +288,16 @@ export async function createTown(o: Options) {
 		if (o.calm && ready) draw(0, true);
 	};
 
-	const looks = createLooks(islands.map(({ at }) => LAMP.clone().add(at)));
+	const looks = createLooks(islands.map(({ at }) => pin(LAMP.clone().add(at), at)));
 	const { hue, grown, time, towards, lampLight } = looks.uniforms;
 
 	const crowd = new Crowd();
 	/** Each part rises by itself: when it starts, and how long it takes. */
-	const risers: { group: Group; from: number; long: number }[] = [];
-	const riser = (from: number, long: number) => {
+	const risers: { group: Group; from: number; long: number; on?: Vector3 }[] = [];
+	const riser = (from: number, long: number, on?: Vector3) => {
 		const group = new Group();
 		scene.add(group);
-		risers.push({ group, from, long });
+		risers.push({ group, from, long, on });
 		return group;
 	};
 	/** The clouds rise first, and everything else out of them. */
@@ -285,6 +318,7 @@ export async function createTown(o: Options) {
 		island.land(parts);
 		await breathe();
 		const crew = crowd.add(new Troop(island.at, 10));
+		pin(crew.node.position, island.at);
 		const live = island.furnish(parts, crew);
 		const flicker = fireflies(crew, i);
 		lives.push({ life: crew.life, benches: island.benches });
@@ -295,7 +329,7 @@ export async function createTown(o: Options) {
 		hangSigns(parts.room, parts.glow, island);
 		const words = lettering(island, () => wake());
 
-		const group = riser(0.1 + i * 0.3, 1.9);
+		const group = riser(0.1 + i * 0.3, 1.9, island.at);
 		const treetops = parts.land.take(canClear).build(looks.treetops);
 		// After everything solid, and before the pools of light
 		treetops.renderOrder = -0.5;
@@ -311,10 +345,15 @@ export async function createTown(o: Options) {
 		target.name = island.id;
 		targets.push(target);
 		scene.add(target);
-		for (const part of [group, target]) part.position.set(island.at.x, 0, island.at.z);
+		for (const part of [group, target]) part.position.copy(island.at);
+		pin(target.position, island.at);
 		await breathe();
 	}
-	bridges.forEach((bridge, i) => riser(1.1 + i * 0.25, 1.7).add(ropeBridge(bridge, looks.planks)));
+	const ropes = bridges.map((bridge, i) => {
+		const { mesh, hang } = ropeBridge(bridge, looks.planks);
+		riser(1.1 + i * 0.25, 1.7).add(mesh);
+		return hang;
+	});
 	{
 		const b = new Batch();
 		strays(b);
@@ -326,12 +365,14 @@ export async function createTown(o: Options) {
 	const walk = travellers(roamers);
 	// Whoever lives on an island looks out for those who walk through.
 	crowd.meet(walk.foresee);
-	const deliver = pelican(roamers, landing);
+	// Lands at the library, however high that is
+	const post = crowd.add(new Troop());
+	pin(post.node.position, nearest(landing.x, landing.z));
+	post.act = pelican(post, landing);
 	const { canoe, paddle } = paddler(roamers);
 	const envelope = balloon(new Batch()).build(looks.balloon, false);
 	roamers.act = (t) => {
 		walk(t);
-		deliver(t);
 		paddle(t, settle((rise - 1.6) / 2, 0), boat);
 		envelope.position.copy(canoe.position);
 		envelope.rotation.copy(canoe.rotation);
@@ -339,7 +380,7 @@ export async function createTown(o: Options) {
 	};
 	const pools = lamplight();
 	const fill = new AmbientLight();
-	const sun = moonlight();
+	const { sun, cover } = moonlight();
 	scene.add(envelope, crowd.build(looks.fur), pools.mesh, fill, sun);
 	await breathe();
 
@@ -389,11 +430,14 @@ export async function createTown(o: Options) {
 	/** Read from the page only when it changes, because asking on every frame makes the browser lay it out again. */
 	let margins = o.insets();
 
+	/** The view of all islands on an upright screen: between `upright` and `tall`, depending on its shape. */
+	const stacked: View = { ...upright, at: upright.at.clone() };
+
 	const goal = () => {
 		const i = margins;
 		const w = width - i.left - i.right;
 		const h = height - i.top - i.bottom;
-		const all = flat ? level : w < h ? upright : overview;
+		const all = flat ? level : w < h ? stacked : overview;
 		const view = (item && closeUps[item]) || (place ? viewOf(place) : all);
 		return {
 			x: view.at.x + hand.x,
@@ -426,15 +470,18 @@ export async function createTown(o: Options) {
 		const p = new Vector3(to.x, to.y, to.z)
 			.addScaledVector(right, -dx * to.span)
 			.addScaledVector(up, dy * to.span);
-		const away = (at: Vector3) => Math.hypot(p.x - at.x, p.z - at.z);
-		const nearest = () => islands.reduce((a, b) => (away(b.at) < away(a.at) ? b : a)).at;
 		// Just above the floor, if that is what shows there
 		const seen = p.clone();
-		if (out.y > 0.05) p.addScaledVector(out, (FOCUS - p.y) / out.y);
-		if (out.y <= 0.05 || away(nearest()) > 12) {
+		const floors = out.y > 0.05 ? islands.map(({ at }) => at) : [];
+		const spots = floors.map((at) => {
+			const spot = seen.clone().addScaledVector(out, (at.y + FOCUS - seen.y) / out.y);
+			return { spot, far: Math.hypot(spot.x - at.x, spot.z - at.z) };
+		});
+		const best = spots.sort((a, b) => a.far - b.far)[0];
+		if (best?.far <= 12) p.copy(best.spot);
+		else {
 			// A cliff, or the view from straight aside: as near as the middle of the island is
-			p.copy(seen);
-			const at = nearest();
+			const at = nearest(p.x, p.z);
 			const flat = out.x ** 2 + out.z ** 2;
 			p.addScaledVector(out, ((at.x - p.x) * out.x + (at.z - p.z) * out.z) / flat);
 		}
@@ -461,10 +508,29 @@ export async function createTown(o: Options) {
 	const lift = () => {
 		if (rise === lifted) return;
 		lifted = rise;
-		for (const r of risers) r.group.position.y = (settle((rise - r.from) / r.long) - 1) * 24;
+		for (const { group, from, long, on } of risers)
+			group.position.y = (on?.y ?? 0) + (settle((rise - from) / long) - 1) * 24;
 		grown.value = rise - 1.2;
 		sun.shadow.intensity = clamp((rise - 3.2) / 0.6, 0, 1);
 		crowd.rise((i) => Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2)));
+	};
+
+	/** Floats the islands at the heights that fill a screen of this shape best. */
+	let staggered = 0;
+	const stagger = () => {
+		const by = staggerFor(width, height);
+		if (by === staggered) return;
+		staggered = by;
+		const k = by / STAGGER;
+		stacked.at.lerpVectors(upright.at, tall.at, k);
+		for (const key of ['w', 'h', 'turn'] as const)
+			stacked[key] = upright[key] + (tall[key] - upright[key]) * k;
+		raise(by);
+		for (const { point, on, over } of pinned) point.y = on.y + over;
+		for (const hang of ropes) hang();
+		pools.lay();
+		cover();
+		lifted = -1;
 	};
 
 	/** How bright the lamps are. */
@@ -604,6 +670,7 @@ export async function createTown(o: Options) {
 		height = o.canvas.clientHeight || 1;
 		renderer.setSize(width, height, false);
 		measure();
+		stagger();
 		draw(0, true);
 	};
 

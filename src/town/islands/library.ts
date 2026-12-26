@@ -187,7 +187,7 @@ function pier(b: Batch, glow: Batch, rand: () => number) {
 /** Everything on this island except the platform. */
 function landscape(b: Batch, glow: Batch, fall: Batch) {
 	const rand = seeded(8);
-	const grass = lawn(b, 15, rock(b, 21, riverEnd));
+	const grass = lawn(b, 15, rock(b, 21, { gap: riverEnd }));
 	sand(b, at, [round], rand);
 	rootedAt(b, grass.ground, readingTree.x, readingTree.z, 2, seeded(62), () =>
 		greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand)
