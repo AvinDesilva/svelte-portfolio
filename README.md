@@ -79,7 +79,8 @@ parts such as fruit along with it. Whatever a monkey sits on or hangs from has t
 ## Adding a project
 
 1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above. Its pictures
-   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip.
+   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip. The link gets a small
+   picture of its own, 352 by 256, because it loads with the page.
 2. Build its bench in `src/town/islands/workshop.ts` and add it to `benches`: where its label floats, and the point the
    camera centres on.
 3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

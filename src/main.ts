@@ -23,8 +23,8 @@ let rest = (_: boolean) => {};
 
 async function open() {
 	const probe = document.createElement('canvas').getContext('webgl2');
-	// Without 3D graphics the page stays as it is: a heading and both lists.
-	if (!probe) return;
+	// Without 3D graphics the page stays as it is: a heading, both lists and every project.
+	if (!probe) return root.classList.remove('opening');
 	probe.getExtension('WEBGL_lose_context')?.loseContext();
 
 	const { createTown } = await import('./town');
@@ -118,4 +118,7 @@ async function open() {
 }
 
 gallery((covered) => rest(covered));
-open();
+open().catch((e) => {
+	root.classList.remove('opening');
+	throw e;
+});
