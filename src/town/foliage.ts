@@ -43,6 +43,15 @@ export const bending =
 	(y) =>
 		clamp(most, 0, 1) * clamp((y - from) / (to - from), 0, 1.15) ** 1.6;
 
+// Used again for every face, because the jungle has tens of thousands
+const flat = new Vector3();
+const edge = new Vector3();
+/** The order of the corners, by the side that a face shows on: each way, and the same backwards. */
+const ahead = [0, 1, 2];
+const behind = [2, 1, 0];
+const astern = [0, 2, 1];
+const aback = [1, 2, 0];
+
 /** Random numbers of its own for each plant, so a change to one never moves the others. */
 export const own = (rand: Rand) => seeded(Math.floor(rand() * 2 ** 31));
 /** A number between `a` and `b`. */
@@ -131,11 +140,10 @@ export class Growth {
 		both = false,
 		free = [this.loose, this.loose, this.loose]
 	) {
-		const flat = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
+		flat.subVectors(p[1], p[0]).cross(edge.subVectors(p[2], p[0]));
 		const front = flat.dot(n[0]) + flat.dot(n[1]) + flat.dot(n[2]) >= 0;
-		const order = front ? [0, 1, 2] : [0, 2, 1];
-		for (const i of order) this.corner(p[i], n[i], c[i], free[i]);
-		if (both) for (const i of order.reverse()) this.corner(p[i], n[i], c[i], free[i]);
+		for (const i of front ? ahead : astern) this.corner(p[i], n[i], c[i], free[i]);
+		if (both) for (const i of front ? behind : aback) this.corner(p[i], n[i], c[i], free[i]);
 	}
 
 	/** Wood, or anything else that is round and long. `radius` and `color` get how far along they are and the angle around. */
@@ -473,8 +481,12 @@ export class Growth {
 		g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
 		g.setAttribute('normal', new BufferAttribute(new Float32Array(this.norm), 3));
 		g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
-		const sway = this.free.flatMap((free, i) => [bend(this.pos[i * 3 + 1]), free]);
-		g.setAttribute('sway', new BufferAttribute(new Float32Array(sway), 2));
+		const sway = new Float32Array(this.free.length * 2);
+		for (let i = 0; i < this.free.length; i++) {
+			sway[i * 2] = bend(this.pos[i * 3 + 1]);
+			sway[i * 2 + 1] = this.free[i];
+		}
+		g.setAttribute('sway', new BufferAttribute(sway, 2));
 		return g;
 	}
 }
