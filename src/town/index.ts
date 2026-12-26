@@ -1,6 +1,7 @@
 import {
 	AdditiveBlending,
 	AmbientLight,
+	Box3,
 	CanvasTexture,
 	Color,
 	DirectionalLight,
@@ -78,6 +79,12 @@ const tiltBy = (hand: number) => {
 	const tilt = TILT + hand;
 	return tilt > TILT ? tilt : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
 };
+/** Height of what you look at on an island: a little above the floor. */
+const FOCUS = 0.9;
+/** How far the middle of the view can be moved. */
+const reach = new Box3().setFromPoints(islands.map(({ at }) => at));
+reach.min.add(new Vector3(-10, -10, -10));
+reach.max.add(new Vector3(10, 8, 10));
 /** Turns an island's front to the camera, instead of its corner. */
 const FRONT = -Math.PI / 4;
 /** Seconds until everything stands in its place after the page opens. */
@@ -350,7 +357,8 @@ export async function createTown(o: Options) {
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
 	/** Looks at the same spot as `camera`, for the clouds. */
 	const above = camera.clone();
-	const eye = { x: 0, y: 0, z: 0, scale: 1, cx: 0, cy: 0, turn: 0, tilt: TILT };
+	/** `span` is how much of the world one pixel shows. */
+	const eye = { x: 0, y: 0, z: 0, span: 1, cx: 0, cy: 0, turn: 0, tilt: TILT };
 	/** The island being visited, if any. */
 	let place: Island | null = null;
 	/** Whether everything is seen from straight aside, without any tilt. */
@@ -382,31 +390,62 @@ export async function createTown(o: Options) {
 		const all = flat ? level : w < h ? upright : overview;
 		const view = (item && closeUps[item]) || (place ? viewOf(place) : all);
 		return {
-			x: view.at.x,
+			x: view.at.x + hand.x,
 			// From straight aside a bench is all above its floor, and the island's sign hangs right below.
-			y: view.at.y + (flat && item ? 0.8 : 0),
-			z: view.at.z,
-			scale: Math.min(w / view.w, h / view.h) * hand.zoom,
-			cx: i.left + w / 2 + hand.x,
-			cy: i.top + h / 2 + hand.y,
+			y: view.at.y + (flat && item ? 0.8 : 0) + hand.y,
+			z: view.at.z + hand.z,
+			span: Math.max(view.w / w, view.h / h) / hand.zoom,
+			cx: i.left + w / 2,
+			cy: i.top + h / 2,
 			turn: (flat && place ? FRONT : view.turn) + hand.turn,
 			tilt: tiltBy(hand.tilt)
 		};
 	};
 
-	const aim = (camera: OrthographicCamera, tilt: number) => {
-		const a = Math.PI / 4 + eye.turn;
-		const out = Math.cos(tilt) * 70;
-		camera.position.set(
-			eye.x + Math.sin(a) * out,
-			eye.y + Math.sin(tilt) * 70,
-			eye.z + Math.cos(a) * out
-		);
-		camera.lookAt(eye.x, eye.y, eye.z);
-		camera.left = -eye.cx / eye.scale;
-		camera.right = (width - eye.cx) / eye.scale;
-		camera.top = eye.cy / eye.scale;
-		camera.bottom = -(height - eye.cy) / eye.scale;
+	/** The way from the islands to the camera. */
+	const outwards = (turn: number, tilt: number) => {
+		const a = Math.PI / 4 + turn;
+		return new Vector3(Math.sin(a) * Math.cos(tilt), Math.sin(tilt), Math.cos(a) * Math.cos(tilt));
+	};
+
+	/**
+	 * Moves the islands over the screen by this many pixels. The view turns and tilts around the point in its middle,
+	 * so that point is put on whatever shows there: how near it is can't be seen until the view turns.
+	 */
+	const slide = (dx: number, dy: number) => {
+		const to = goal();
+		const out = outwards(to.turn, to.tilt);
+		const right = new Vector3(out.z, 0, -out.x).normalize();
+		const up = out.clone().cross(right);
+		const p = new Vector3(to.x, to.y, to.z)
+			.addScaledVector(right, -dx * to.span)
+			.addScaledVector(up, dy * to.span);
+		const away = (at: Vector3) => Math.hypot(p.x - at.x, p.z - at.z);
+		const nearest = () => islands.reduce((a, b) => (away(b.at) < away(a.at) ? b : a)).at;
+		// Just above the floor, if that is what shows there
+		const seen = p.clone();
+		if (out.y > 0.05) p.addScaledVector(out, (FOCUS - p.y) / out.y);
+		if (out.y <= 0.05 || away(nearest()) > 12) {
+			// A cliff, or the view from straight aside: as near as the middle of the island is
+			p.copy(seen);
+			const at = nearest();
+			const flat = out.x ** 2 + out.z ** 2;
+			p.addScaledVector(out, ((at.x - p.x) * out.x + (at.z - p.z) * out.z) / flat);
+		}
+		// Never so far that all islands are off the screen
+		p.clamp(reach.min, reach.max);
+		hand.x += p.x - to.x;
+		hand.y += p.y - to.y;
+		hand.z += p.z - to.z;
+	};
+
+	const aim = (camera: OrthographicCamera, tilt: number, at: Vector3) => {
+		camera.position.copy(at).addScaledVector(outwards(eye.turn, tilt), 70);
+		camera.lookAt(at);
+		camera.left = -eye.cx * eye.span;
+		camera.right = (width - eye.cx) * eye.span;
+		camera.top = eye.cy * eye.span;
+		camera.bottom = -(height - eye.cy) * eye.span;
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 	};
@@ -451,8 +490,11 @@ export async function createTown(o: Options) {
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : controls.touched ? 1 : blend);
-		aim(camera, eye.tilt);
-		aim(above, Math.max(eye.tilt, CLOUD_TILT));
+		const { v: middle } = scratch;
+		aim(camera, eye.tilt, middle.copy(eye));
+		// The clouds are seen from higher up, so for them it matters how near the middle of the view is. This keeps it the same.
+		const out = outwards(eye.turn, eye.tilt);
+		aim(above, Math.max(eye.tilt, CLOUD_TILT), middle.addScaledVector(out, -middle.dot(out)));
 		boat += ((place ? 0 : 1) - boat) * blend;
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		if (rise < RISEN) {
@@ -581,6 +623,7 @@ export async function createTown(o: Options) {
 		canvas: o.canvas,
 		calm: o.calm,
 		middle: goal,
+		slide,
 		onTap(e) {
 			const id = hit(e);
 			if (id && id !== place?.id) o.onPick(id);
@@ -591,9 +634,16 @@ export async function createTown(o: Options) {
 			// All the way down, however little was missing
 			if (on) hand.tilt = -TILT;
 			if (on === flat) return;
-			const before = goal().turn;
+			const before = goal();
 			setFlat(on);
-			hand.turn += before - goal().turn;
+			const after = goal();
+			hand.turn += before.turn - after.turn;
+			if (hand.zoom > 1.3) {
+				// Looking at something up close: that stays in the middle, as large as it was.
+				hand.zoom *= after.span / before.span;
+				for (const key of ['x', 'y', 'z'] as const) hand[key] += before[key] - after[key];
+				return;
+			}
 			// It comes to rest facing you, because at an angle the islands hide each other or run off the screen.
 			if (!place) {
 				// Whichever of front and back is nearer
@@ -662,7 +712,7 @@ export async function createTown(o: Options) {
 		},
 		/** Moves the view by this many pixels. */
 		move(x: number, y: number) {
-			controls.move(x, y);
+			slide(x, y);
 			wake();
 		},
 		zoom(by: number) {

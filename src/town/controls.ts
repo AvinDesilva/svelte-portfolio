@@ -7,6 +7,8 @@ interface Options {
 	calm: boolean;
 	/** Where the middle of the view is on the screen. */
 	middle: () => { cx: number; cy: number };
+	/** Moves the islands over the screen by this many pixels, by changing what is in the middle. */
+	slide: (x: number, y: number) => void;
 	onTap: (e: PointerEvent) => void;
 	/** How far the view can be tilted by hand, down and up. */
 	tilts: [number, number];
@@ -21,8 +23,8 @@ interface Options {
 /** Turning, tilting and zooming by touch, mouse and wheel. */
 export function createControls(o: Options) {
 	const { stage, canvas } = o;
-	/** What the visitor has changed by hand, on top of the view for this place. */
-	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 };
+	/** What the visitor has changed by hand, on top of the view for this place. x, y and z move the point in the middle. */
+	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 };
 	/** How fast the islands still turn after letting go. */
 	let glide = 0;
 	const gliding = () => Math.abs(glide) > 0.02;
@@ -37,17 +39,9 @@ export function createControls(o: Options) {
 		const ratio = zoom / hand.zoom;
 		const middle = o.middle();
 		const box = canvas.getBoundingClientRect();
-		hand.x += (middle.cx - (x - box.left)) * (ratio - 1);
-		hand.y += (middle.cy - (y - box.top)) * (ratio - 1);
 		hand.zoom = zoom;
-		keepNear();
-	};
-	/** Stops the islands from being pushed right off the screen. */
-	const keepNear = () => {
-		const w = canvas.clientWidth * 0.6 * hand.zoom;
-		const h = canvas.clientHeight * 0.5 * hand.zoom;
-		hand.x = clamp(hand.x, -w, w);
-		hand.y = clamp(hand.y, -h, h);
+		// Whatever is under the pointer stays there.
+		o.slide((middle.cx - (x - box.left)) * (ratio - 1), (middle.cy - (y - box.top)) * (ratio - 1));
 	};
 	stage.addEventListener('pointerdown', (e) => {
 		if (e.pointerType === 'mouse' && e.button) return;
@@ -92,10 +86,8 @@ export function createControls(o: Options) {
 			const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
 			const was = Math.hypot(f.x - other.x, f.y - other.y);
 			const is = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-			hand.x += dx / 2;
-			hand.y += dy / 2;
+			o.slide(dx / 2, dy / 2);
 			if (was > 10) zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, is / was);
-			keepNear();
 		}
 		lastMove = e.timeStamp;
 		f.x = e.clientX;
@@ -151,17 +143,11 @@ export function createControls(o: Options) {
 			hand.turn += glide * dt;
 			glide *= Math.exp(-dt * 3.2);
 		},
-		/** Moves the view by this many pixels. */
-		move(x: number, y: number) {
-			hand.x += x;
-			hand.y += y;
-			keepNear();
-		},
 		/** Zooms on what is in the middle of the view. */
 		zoom(by: number) {
 			const { cx, cy } = o.middle();
 			const box = canvas.getBoundingClientRect();
-			zoomAt(box.left + cx - hand.x, box.top + cy - hand.y, by);
+			zoomAt(box.left + cx, box.top + cy, by);
 		},
 		/** Stops the turning that goes on after a swipe. */
 		halt() {
@@ -169,7 +155,7 @@ export function createControls(o: Options) {
 		},
 		reset() {
 			glide = 0;
-			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });
+			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 });
 		}
 	};
 }
