@@ -19,6 +19,7 @@ import { loop, places } from '../map';
 import { Monkey } from '../monkey';
 import { banana, bush, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { wateringCan } from '../props';
 import { Track, stroll } from '../walkers';
 import type { Island } from '.';
 
@@ -683,7 +684,8 @@ function outdoors(crew: Troop) {
 		hard: true
 	});
 	gardener.place(-2.5, 0, 6.4, 1.4);
-	gardener.hang('box', gardener.hands[1], ink.steelLight, [0.2, 0.22, 0.32], [0, -0.1, 0.1]);
+	const pour = wateringCan(gardener, gardener.hands[1], gardener.body);
+	const grip = new Vector3(0.23, 0.24, 0.5);
 	const glints = Array.from({ length: 30 }, () =>
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
@@ -692,7 +694,10 @@ function outdoors(crew: Troop) {
 	return (t: number, lit: number) => {
 		think(t);
 		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;
-		gardener.work(1, -0.9, -0.4);
+		gardener.grab(1, grip.x, grip.y, grip.z);
+		gardener.level(1);
+		// Pours for a while, then lifts the can to look
+		pour(t, 0.08 + spell(t, 7, 4.6) * 0.62, grip);
 		gardener.reach(0, 0.35, -1.9);
 		gardener.head.rotation.x = 0.25;
 		glints.forEach((g, i) => {

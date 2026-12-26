@@ -430,7 +430,7 @@ export class Monkey extends Creature {
 	}
 
 	/** Turns a hand the way the body faces, whatever its arm does. */
-	private level(side: 0 | 1) {
+	level(side: 0 | 1) {
 		return this.hands[side].quaternion
 			.copy(this.arms[side].quaternion)
 			.multiply(this.elbows[side].quaternion)

@@ -23,6 +23,7 @@ import { KNEES_OUT, Monkey } from '../monkey';
 import type { Troop } from '../crowd';
 import { greatTree, potted } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { toolbox } from '../props';
 import { stroll } from '../walkers';
 import type { Island } from '.';
 
@@ -531,7 +532,7 @@ function furnish(room: Room, crew: Troop) {
 /** The monkeys around the platform. */
 function outdoors(crew: Troop) {
 	const fetcher = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.paper });
-	fetcher.hang('box', fetcher.hands[1], ink.red, [0.16, 0.2, 0.36], [0, -0.14, 0]);
+	toolbox(fetcher, fetcher.hands[1]);
 	const fetch = stroll({
 		who: fetcher,
 		round,
@@ -539,9 +540,9 @@ function outdoors(crew: Troop) {
 		start: 0.35,
 		arms(who, step) {
 			who.swing(0, step);
-			// The long arm folds up, so the box clears the ground, and the wrist keeps it level.
-			who.reach(1, 0.7, -2.5);
-			who.hands[1].rotation.x = 1.8;
+			// The arm bends, so the box clears the ground, and the wrist keeps it level.
+			who.grab(1, 0.42, 0.01, 0.1 + Math.sin(step) * 0.03, [0.3, -0.2, -1]);
+			who.level(1);
 		}
 	});
 	const outside = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
