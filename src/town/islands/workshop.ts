@@ -18,6 +18,7 @@ import {
 import { Object3D, Vector3 } from 'three';
 import { ink, seeded, type Batch } from '../kit';
 import { jungle, lawn, rock, room, sand } from '../land';
+import { Item } from '../items';
 import { Life } from '../life';
 import { loop, places } from '../map';
 import { KNEES_OUT, Monkey } from '../monkey';
@@ -546,7 +547,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'byCarving',
 		next: ['mixing paint'],
 		fills: 'make',
-		tail: [0.4, 0.8, 1.6],
+		tail: [0.4, 1.1, 1.7],
 		tool: chisel,
 		settle: careful,
 		act(who, t) {
@@ -569,7 +570,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		next: ['planing', 'hammering'],
 		mime: 'build',
 		fills: 'learn',
-		tail: [0, -1.4, 0.8],
+		tail: [0, -1.3, 0.6],
 		tool: pencil,
 		settle: careful,
 		act(who, t) {
@@ -637,7 +638,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		next: ['hammering', 'drilling'],
 		mime: 'build',
 		fills: 'learn',
-		tail: [0.4, -1.6, -1],
+		tail: [0.2, -1.9, -1.2],
 		tool: box,
 		act(who, t) {
 			who.grab(1, 0.42, 0.01, 0.1, [0.3, -0.2, -1]);
@@ -706,7 +707,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		next: ['hammering', 'fetching tools'],
 		mime: 'build',
 		fills: 'play',
-		tail: [0.8, 1, 1.6],
+		tail: [0.4, -1.3, -0.8],
 		tool: wrench,
 		settle: (who) => who.squat(),
 		act(who, t) {
@@ -760,7 +761,7 @@ function outdoors(crew: Troop, life: Life) {
 		next: ['sitting on the logs', 'battle table'],
 		mime: 'read',
 		fills: 'rest',
-		tail: [0, -0.8, 0.8],
+		tail: [0, -0.7, 0.4],
 		tool: bookTool(crew, ink.navy, -1.5, 0.04, 6.35),
 		settle(who) {
 			who.squat().holdBook();
@@ -788,28 +789,46 @@ function outdoors(crew: Troop, life: Life) {
 			who.look(0, 0, 0.3);
 		}
 	});
-	const treat = new Tool(crew, 'hand', [2.35, 0.84, 6.4], [0, 0.4, 0]);
-	outside.banana(treat.node, 0.2, [0, 0, 0.06], [0, 0.5, 0]);
+	// On top of the others, close to where someone reaches over the side
+	const bananas = [0, 1].map(
+		(i) =>
+			new Item(crew, 'banana', {
+				at: [2.26, 0.8, 6.62 - i * 0.22],
+				turn: [-Math.PI / 2, 0, 0.3]
+			})
+	);
 	const cartSpot = new Spot(crew, {
 		name: 'picking a banana',
-		at: [1.55, 0, 6.45],
+		// Far enough from the cart to swing the arms
+		at: [1.22, 0, 6.45],
 		facing: Math.PI / 2,
 		door: 'cart',
 		ask: 'byCart',
 		next: ['reading in the grass', 'sitting on the logs'],
 		mime: 'eat',
 		fills: 'play',
+		store: bananas,
 		tail: [0.2, -1, 1.4],
-		tool: treat,
-		act(who, t) {
-			// Takes one out, looks at it from all sides and lays it back for a better one
-			const up = spell(t, 8, 4.4, 1);
-			who.grab(1, 0.2 - up * 0.06, 0.16 + up * 0.16, 0.5 - up * 0.06);
-			who.level(1);
-			treat.node.rotation.y = Math.sin(t * 1.1) * 0.8 * up;
-			who.grab(0, -0.24, 0.16, 0.46);
-			who.head.rotation.set(0.2 - up * 0.1, Math.sin(t * 0.8) * 0.12, 0);
-			who.look(up * 0.2, 0, 0.3 + up * 0.4);
+		rim: true,
+		act(who, t, out) {
+			// Leans over and feels which one is ripe, now here and now there
+			const to = Math.sin(t * 0.7);
+			const press = Math.max(0, Math.sin(t * 2.1)) * 0.06;
+			who.body.rotation.x = 0.06 + out * 0.2;
+			const reach = (side: 0 | 1, x: number, y: number, z: number) =>
+				who.grab(
+					side,
+					(side ? 0.26 : -0.26) * (1 - out) + x * out,
+					// In an arc, up over the side and then down
+					0.42 + (y - 0.42) * out + out * (1 - out) * 0.5,
+					0.36 + (z - 0.36) * out,
+					[side ? 0.5 : -0.5, 1, 0]
+				);
+			reach(0, -0.07 + to * 0.11, 0.69 - press, 0.8);
+			// The other hand lies on the side of the cart
+			reach(1, 0.3, 0.62, 0.57);
+			who.head.rotation.set(0.12 + out * 0.08, to * -0.2, 0);
+			who.look(press * 3, 0, 0.5);
 		}
 	});
 	life.add(outside, grassSpot, [logs, cartSpot]);
@@ -897,7 +916,7 @@ const trail: Trail = {
 		toolbox: [3.4, 2.68],
 		grass: [-0.8, 6.5],
 		logs: [-3.6, 5.2],
-		cart: [1.55, 6.45],
+		cart: [1.22, 6.45],
 		// Where someone stands who asks for one
 		byBattle: [-3.3, -0.97],
 		byJudge: [-0.25, -2.15],
@@ -910,7 +929,7 @@ const trail: Trail = {
 		byDrill: [-4.34, -2.55],
 		byPaint: [-0.2, -2.72],
 		byGrass: [0, 7.3],
-		byCart: [1.7, 7.6]
+		byCart: [1.55, 7.65]
 	},
 	ways: [
 		['westGate', 'westRoom', 'northRoom', 'judge', 'middle', 'eastRoom', 'eastGate', 'east'],
