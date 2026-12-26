@@ -26,6 +26,7 @@ import {
 } from 'three';
 import { bananaShape, ENDS, PEEL } from './banana';
 import { bib, shirt, sleeve, waist } from './clothes';
+import { cap, hardHat } from './hats';
 import { faceShape, mouthShape } from './face';
 
 /** Length of a monkey's upper arm, and of its lower one. */
@@ -77,6 +78,8 @@ const shapes = {
 	sleeve,
 	waist,
 	bib,
+	cap,
+	hardHat,
 	/** Half an arm, from one joint to the next, with ends as round as it is thick. */
 	arm: () => new CapsuleGeometry(0.05, ARM, 3, 8).translate(0, -ARM / 2, 0),
 	box: () => new BoxGeometry(1, 1, 1),

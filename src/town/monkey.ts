@@ -13,6 +13,8 @@ export interface Look {
 	cap?: string;
 	/** A hard hat instead of a cap. */
 	hard?: boolean;
+	/** A straw hat instead of a cap. */
+	straw?: boolean;
 	glasses?: boolean;
 	/** Tufts of hair, as on a tamarin. */
 	mane?: string;
@@ -178,10 +180,11 @@ export class Monkey extends Creature {
 		const crown = (this.crown = this.joint(head, x, y, z));
 		if (cap) {
 			// Pushed back, so the eyes show from above
-			const lean: Size = [-0.3, 0, 0];
-			this.hang('dome', crown, cap, [0.335, look.hard ? 0.27 : 0.24, 0.325], [0, 0, 0], lean);
-			if (look.hard) this.hang('disc', crown, cap, [0.36, 0.03, 0.36], [0, 0.01, 0.01], lean);
-			else this.hang('box', crown, cap, [0.3, 0.03, 0.18], [0, 0.1, 0.35], lean);
+			const lean: Size = [-0.27, 0, 0];
+			if (look.straw) {
+				this.hang('dome', crown, cap, [0.335, 0.27, 0.325], [0, 0, 0], lean);
+				this.hang('disc', crown, cap, [0.38, 0.03, 0.38], [0, 0.01, 0.01], lean);
+			} else this.hang(look.hard ? 'hardHat' : 'cap', crown, cap, [1, 1, 1], [0, 0, 0], lean);
 		} else if (look.mane) this.hang('ball', crown, look.mane, [0.18, 0.13, 0.19], [0, 0.06, -0.01]);
 		else {
 			this.hang('dot', crown, fur, [0.075, 0.13, 0.075], [0, 0.1, 0]);

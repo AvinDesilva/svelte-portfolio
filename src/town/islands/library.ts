@@ -682,7 +682,7 @@ function outdoors(crew: Troop) {
 		bib: '#3b8f96',
 		top: ink.red,
 		cap: ink.bamboo,
-		hard: true
+		straw: true
 	});
 	gardener.place(-2.5, 0, 6.4, 1.4);
 	const pour = wateringCan(gardener, gardener.hands[1], gardener.body);
