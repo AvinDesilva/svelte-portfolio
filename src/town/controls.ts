@@ -7,6 +7,8 @@ interface Options {
 	calm: boolean;
 	/** Where the middle of the view is on the screen. */
 	middle: () => { cx: number; cy: number };
+	/** Moves the islands over the screen by this many pixels, by changing what is in the middle. */
+	slide: (x: number, y: number) => void;
 	onTap: (e: PointerEvent) => void;
 	/** How far the view can be tilted by hand, down and up. */
 	tilts: [number, number];
@@ -21,37 +23,33 @@ interface Options {
 /** Turning, tilting and zooming by touch, mouse and wheel. */
 export function createControls(o: Options) {
 	const { stage, canvas } = o;
-	/** What the visitor has changed by hand, on top of the view for this place. */
-	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 };
+	/** What the visitor has changed by hand, on top of the view for this place. x, y and z move the point in the middle. */
+	const hand = { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 };
 	/** How fast the islands still turn after letting go. */
 	let glide = 0;
 	const gliding = () => Math.abs(glide) > 0.02;
 
-	// One finger spins and tilts. Two fingers zoom and move.
+	// One finger spins and tilts, or pulls the islands along. Two fingers zoom and move.
 	const fingers = new Map<number, { x: number; y: number }>();
 	let start0 = { x: 0, y: 0 };
 	let moved = false;
+	/** Whether dragging pulls the islands along instead of turning them: always, or only this time. */
+	const pull = { always: false, now: false };
 	let lastMove = 0;
 	const zoomAt = (x: number, y: number, by: number) => {
 		const zoom = clamp(hand.zoom * by, 0.7, 5);
 		const ratio = zoom / hand.zoom;
 		const middle = o.middle();
 		const box = canvas.getBoundingClientRect();
-		hand.x += (middle.cx - (x - box.left)) * (ratio - 1);
-		hand.y += (middle.cy - (y - box.top)) * (ratio - 1);
 		hand.zoom = zoom;
-		keepNear();
-	};
-	/** Stops the islands from being pushed right off the screen. */
-	const keepNear = () => {
-		const w = canvas.clientWidth * 0.6 * hand.zoom;
-		const h = canvas.clientHeight * 0.5 * hand.zoom;
-		hand.x = clamp(hand.x, -w, w);
-		hand.y = clamp(hand.y, -h, h);
+		// Whatever is under the pointer stays there.
+		o.slide((middle.cx - (x - box.left)) * (ratio - 1), (middle.cy - (y - box.top)) * (ratio - 1));
 	};
 	stage.addEventListener('pointerdown', (e) => {
-		if (e.pointerType === 'mouse' && e.button) return;
+		if (e.pointerType === 'mouse' && e.button && e.button !== 2) return;
 		if (!fingers.size) {
+			pull.now = pull.always || e.shiftKey || e.button === 2;
+			stage.classList.toggle('pulling', pull.now);
 			moved = false;
 			start0 = { x: e.clientX, y: e.clientY };
 		} else moved = true;
@@ -79,7 +77,8 @@ export function createControls(o: Options) {
 		if (!stage.hasPointerCapture(e.pointerId)) stage.setPointerCapture(e.pointerId);
 		const dx = e.clientX - f.x;
 		const dy = e.clientY - f.y;
-		if (fingers.size === 1) {
+		if (fingers.size === 1 && pull.now) o.slide(dx, dy);
+		else if (fingers.size === 1) {
 			// Dragging across the whole screen turns the islands a little over halfway round.
 			const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
 			hand.turn += by;
@@ -92,10 +91,8 @@ export function createControls(o: Options) {
 			const other = [...fingers].find(([id]) => id !== e.pointerId)![1];
 			const was = Math.hypot(f.x - other.x, f.y - other.y);
 			const is = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-			hand.x += dx / 2;
-			hand.y += dy / 2;
+			o.slide(dx / 2, dy / 2);
 			if (was > 10) zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, is / was);
-			keepNear();
 		}
 		lastMove = e.timeStamp;
 		f.x = e.clientX;
@@ -104,8 +101,9 @@ export function createControls(o: Options) {
 	});
 	const release = (e: PointerEvent) => {
 		if (!fingers.delete(e.pointerId)) return;
+		if (!fingers.size) stage.classList.remove('pulling');
 		if (e.timeStamp - lastMove > 80 || o.calm) glide = 0;
-		if (e.type === 'pointerup' && !moved && e.target === canvas) {
+		if (e.type === 'pointerup' && !moved && !e.button && e.target === canvas) {
 			o.onTap(e);
 		}
 		if (moved && !fingers.size) o.onLetGo();
@@ -125,7 +123,8 @@ export function createControls(o: Options) {
 		},
 		true
 	);
-	stage.addEventListener('dragstart', (e) => e.preventDefault());
+	for (const other of ['dragstart', 'contextmenu'])
+		stage.addEventListener(other, (e) => e.preventDefault());
 	stage.addEventListener(
 		'wheel',
 		(e) => {
@@ -138,6 +137,11 @@ export function createControls(o: Options) {
 
 	return {
 		hand,
+		/** Makes every drag pull the islands along, or turn them again. */
+		pull(on: boolean) {
+			pull.always = on;
+			stage.classList.toggle('pull', on);
+		},
 		/** Whether a finger is down. */
 		get touched() {
 			return fingers.size > 0;
@@ -151,17 +155,11 @@ export function createControls(o: Options) {
 			hand.turn += glide * dt;
 			glide *= Math.exp(-dt * 3.2);
 		},
-		/** Moves the view by this many pixels. */
-		move(x: number, y: number) {
-			hand.x += x;
-			hand.y += y;
-			keepNear();
-		},
 		/** Zooms on what is in the middle of the view. */
 		zoom(by: number) {
 			const { cx, cy } = o.middle();
 			const box = canvas.getBoundingClientRect();
-			zoomAt(box.left + cx - hand.x, box.top + cy - hand.y, by);
+			zoomAt(box.left + cx, box.top + cy, by);
 		},
 		/** Stops the turning that goes on after a swipe. */
 		halt() {
@@ -169,7 +167,7 @@ export function createControls(o: Options) {
 		},
 		reset() {
 			glide = 0;
-			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });
+			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0, z: 0 });
 		}
 	};
 }
