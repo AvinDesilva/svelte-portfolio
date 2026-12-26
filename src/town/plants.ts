@@ -1,12 +1,15 @@
 import { Vector3 } from 'three';
 import {
 	around,
+	bending,
 	between,
 	greens,
 	Growth,
 	mix,
 	own,
 	shade,
+	SIZE,
+	type Bend,
 	type Greens,
 	type Rand
 } from './foliage';
@@ -31,18 +34,38 @@ const rooted =
 		r * (1 - thin * t) +
 		r * spread * Math.exp(-t * reach) * (0.3 + 0.7 * Math.max(0, Math.cos(n * a + phase)));
 
-const plant = (b: Batch, x: number, y: number, z: number, g: Growth) =>
-	b.add(g.done(), null, x, y, z);
+/** Puts a finished plant in its place. `more` adds what else moves with it, seen from its foot. */
+const plant = (
+	b: Batch,
+	x: number,
+	y: number,
+	z: number,
+	g: Growth,
+	bend: Bend,
+	size = 1,
+	more?: () => void
+) =>
+	b.at(
+		x,
+		y,
+		z,
+		0,
+		() => {
+			b.add(g.done(bend), null);
+			more?.();
+		},
+		size * SIZE.plant
+	);
 
 /** A coconut palm that leans out and then turns to the light. Every one bends and droops its own way. */
 export function palm(b: Batch, x: number, z: number, h: number, rand: Rand, y = 0) {
 	const r = own(rand);
 	const g = new Growth();
 	const lean = r() * Math.PI * 2;
-	const bend = between(r, 0.15, 0.34) * h;
-	const sway = between(r, -0.12, 0.12) * h;
-	const spot = (t: number, out: number) =>
-		around(lean, out * bend, t * h).add(around(lean + 1.57, Math.sin(t * Math.PI) * sway, 0));
+	const out = between(r, 0.15, 0.34) * h;
+	const aside = between(r, -0.12, 0.12) * h;
+	const spot = (t: number, k: number) =>
+		around(lean, k * out, t * h).add(around(lean + 1.57, Math.sin(t * Math.PI) * aside, 0));
 	const wide = between(r, 0.13, 0.165) * Math.min(1, 0.6 + h * 0.13);
 	const rings = Math.round(6 + h * 2.5);
 	g.tube(
@@ -79,13 +102,16 @@ export function palm(b: Batch, x: number, z: number, h: number, rand: Rand, y = 
 			0.14 - age * 0.3
 		);
 	}
-	plant(b, x, y, z, g);
 	const nuts = Math.floor(r() * 5);
-	for (let i = 0; i < nuts; i++) {
-		const p = around(turn + i * 1.7, 0.15 * size, h - 0.13 - (i % 2) * 0.07);
-		b.ball(0.1 * size, i % 3 ? '#8a5c33' : ink.fruit, x + top.x + p.x, y + p.y, z + top.z + p.z, 1);
-	}
-	return [x + top.x, y + h, z + top.z];
+	const bend = bending(0.16 * h, h);
+	plant(b, x, y, z, g, bend, 1, () =>
+		b.swaying(bend(h), () => {
+			for (let i = 0; i < nuts; i++) {
+				const p = around(turn + i * 1.7, 0.15 * size, -0.13 - (i % 2) * 0.07).add(top);
+				b.ball(0.1 * size, i % 3 ? '#8a5c33' : ink.fruit, p.x, p.y, p.z, 1);
+			}
+		})
+	);
 }
 
 const crowns = ['round', 'umbrella', 'tiers'] as const;
@@ -183,7 +209,7 @@ export function canopy(
 			sun: (at.y - 1.9) * 0.14
 		});
 	}
-	b.at(x, y, z, 0, () => b.add(g.done(), null), s);
+	plant(b, x, y, z, g, bending(0.32 * s, 2.7), s);
 }
 
 /** A flame tree: a wide, flat crown covered in coral blossom. */
@@ -235,7 +261,7 @@ export function treeFern(b: Batch, x: number, z: number, h: number, rand: Rand, 
 			7
 		);
 	}
-	plant(b, x, y, z, g);
+	plant(b, x, y, z, g, bending(0.18 * h, h));
 }
 
 /** A clump of bamboo that leans apart, with leaves in sprays along the upper half. */
@@ -280,7 +306,7 @@ export function bamboo(b: Batch, x: number, z: number, h: number, rand: Rand, y 
 			);
 		}
 	}
-	plant(b, x, y, z, g);
+	plant(b, x, y, z, g, bending(0.24 * h, h));
 }
 
 /**
@@ -299,6 +325,8 @@ export function greatTree(
 	const lean = r() * 6;
 	const top = around(lean, 0.45, 5.1);
 	const skin = furrows(bark.light, bark.dark, 0.75);
+	// The deck and the long bough hold still, because monkeys sit and hang on them.
+	const bend = bending(0.42, 7, 4.3);
 	const trunk = g.tube(
 		[
 			new Vector3(0, -0.1, 0),
@@ -307,7 +335,7 @@ export function greatTree(
 			around(lean, 0.2, 4.1),
 			top
 		],
-		rooted(0.46, 0.45, 2.3, 6, r() * 6, 10),
+		rooted(0.46 * SIZE.plant, 0.45, 1.6, 6, r() * 6, 10),
 		skin,
 		18,
 		14
@@ -345,41 +373,47 @@ export function greatTree(
 		r,
 		lush
 	);
-	const hang = (p: Vector3, long: number) => vine(b, x + p.x, p.y, z + p.z, long);
+	const hang = (p: Vector3, long: number) => vine(b, x + p.x, p.y, z + p.z, long, bend(p.y));
 	for (const t of [0.45, 0.8]) hang(arm.getPointAt(t), 0.8 + r() * 0.7);
 
 	// Boughs of different lengths leave the trunk at different heights, so the crown is no ball.
+	// Only the crown and the trunk grow. The deck and the bough stay where the monkeys are.
+	const grown = SIZE.plant;
 	const n = 9;
 	const turn = r() * 6;
 	for (let i = 0; i < n; i++) {
 		const a = turn + (i / n) * 6.28 + between(r, -0.2, 0.2);
 		const from = trunk.getPointAt(between(r, 0.8, 0.97));
-		const at = top.clone().add(around(a, between(r, 1.05, 1.72), between(r, -0.15, 0.75)));
+		const at = top
+			.clone()
+			.add(around(a, grown * between(r, 1.05, 1.72), grown * between(r, -0.15, 0.75)));
 		limb(from, at, 0.13, 0.12, 4);
-		const wide = between(r, 0.62, 0.9);
+		const wide = grown * between(r, 0.62, 0.9);
 		g.puff(
 			at,
 			new Vector3(wide, wide * between(r, 0.62, 0.8), wide),
 			i % 4 === 1 ? greens.lime : colors,
 			r,
 			{
-				leaves: Math.round(100 * wide),
-				long: 0.39
+				leaves: Math.round((100 * wide) / grown),
+				long: 0.39 * grown
 			}
 		);
 		if (i % 2) hang(at.clone().add(around(a, wide * 0.5, -wide * 0.5)), 0.7 + r());
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = turn + i * 1.57 + between(r, -0.3, 0.3);
-		const at = top.clone().add(around(a, between(r, 0.4, 0.85), between(r, 0.95, 1.35)));
-		const wide = between(r, 0.6, 0.82);
+		const at = top
+			.clone()
+			.add(around(a, grown * between(r, 0.4, 0.85), grown * between(r, 0.95, 1.35)));
+		const wide = grown * between(r, 0.6, 0.82);
 		g.puff(at, new Vector3(wide, wide * 0.72, wide), colors, r, {
 			leaves: 78,
-			long: 0.38,
+			long: 0.38 * grown,
 			sun: 0.1
 		});
 	}
-	plant(b, x, 0, z, g);
+	b.add(g.done(bend), null, x, 0, z);
 
 	// Deck, railing and ladder
 	b.cyl(1.15, 1.15, 0.1, ink.woodTop, x, 2.6, z, 10);
@@ -392,9 +426,13 @@ export function greatTree(
 	for (let i = 0; i < 8; i++) b.box(0.36, 0.045, 0.05, ink.sandLight, x, 0.25 + i * 0.31, z + 1.2);
 }
 
-/** A vine that hangs from `y` in a loose wave, with leaves that get smaller towards its end. */
-export function vine(b: Batch, x: number, y: number, z: number, length: number) {
+/**
+ * A vine that hangs from `y` in a loose wave, with leaves that get smaller towards its end.
+ * `held` is how far the wind bends what it hangs from.
+ */
+export function vine(b: Batch, x: number, y: number, z: number, length: number, held = 0) {
 	const g = new Growth();
+	length *= SIZE.plant;
 	// The same spot always gives the same vine, so this needs no random numbers.
 	const seed = x * 3.1 + z * 5.7;
 	const wave = (d: number) =>
@@ -417,7 +455,7 @@ export function vine(b: Batch, x: number, y: number, z: number, length: number) 
 	for (let i = 0; i < n; i++) {
 		const t = (i + 0.3) / n;
 		const dir = around(i * 2.4 + seed, 1, -0.75).normalize();
-		const long = 0.22 * (1.15 - 0.5 * t) * (0.85 + 0.3 * Math.abs(Math.sin(i * 7.1 + seed)));
+		const long = 0.25 * (1.15 - 0.5 * t) * (0.85 + 0.3 * Math.abs(Math.sin(i * 7.1 + seed)));
 		const k = 0.45 + 0.3 * Math.sin(i * 3.7 + seed);
 		const colors = i % 5 === 2 ? greens.lime : greens.moss;
 		g.leaf(
@@ -432,7 +470,13 @@ export function vine(b: Batch, x: number, y: number, z: number, length: number) 
 			true
 		);
 	}
-	b.add(g.done(), null, x, y, z);
+	b.add(
+		g.done((d) => held + Math.min(0.5, length * 0.25) * (-d / length) ** 1.5),
+		null,
+		x,
+		y,
+		z
+	);
 }
 
 /** A fern: arching leaves of small fingers, longer on one side than on the other. */
@@ -460,7 +504,7 @@ export function fern(b: Batch, x: number, z: number, s: number, rand: Rand, y = 
 			r,
 			i % 3 ? 0.05 : -0.12
 		);
-	plant(b, x, y, z, g);
+	plant(b, x, y, z, g, bending(0.1 * s, 0.7 * s));
 }
 
 /** Banana plant: long paddles that the wind has torn, and a few bananas over a purple bud. */
@@ -506,23 +550,26 @@ export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 		z,
 		0,
 		() => {
-			b.add(g.done(), null);
+			const bend = bending(0.3 * s, 1);
+			b.add(g.done(bend), null);
 			if (sprout) return;
-			const a = turn + 0.6;
-			const p = (out: number, high: number) => around(a, out, high).add(top).toArray();
-			b.rod(p(0, 0), p(0.26, 0.02), 0.022, '#7a9a45', 4);
-			b.rod(p(0.26, 0.02), p(0.32, -0.5), 0.02, '#7a9a45', 4);
-			// Hanging by their stalks, each clear of the next
-			for (let i = 0; i < 3; i++) {
-				const way = a + (i - 1) * 1.9;
-				const spot = around(way, 0.075, -0.24)
-					.add(around(a, 0.29, 0))
-					.add(top);
-				b.banana(0.15, spot.x, spot.y, spot.z, [0, way - 1.57, -1.35]);
-			}
-			b.cyl(0.055, 0.005, 0.17, '#7b2b57', ...(p(0.33, -0.66) as [number, number, number]), 6);
+			b.swaying(bend(0.9), () => {
+				const a = turn + 0.6;
+				const p = (out: number, high: number) => around(a, out, high).add(top).toArray();
+				b.rod(p(0, 0), p(0.26, 0.02), 0.022, '#7a9a45', 4);
+				b.rod(p(0.26, 0.02), p(0.32, -0.5), 0.02, '#7a9a45', 4);
+				// Hanging by their stalks, each clear of the next
+				for (let i = 0; i < 3; i++) {
+					const way = a + (i - 1) * 1.9;
+					const spot = around(way, 0.075, -0.24)
+						.add(around(a, 0.29, 0))
+						.add(top);
+					b.banana(0.15, spot.x, spot.y, spot.z, [0, way - 1.57, -1.35]);
+				}
+				b.cyl(0.055, 0.005, 0.17, '#7b2b57', ...(p(0.33, -0.66) as [number, number, number]), 6);
+			});
 		},
-		s
+		s * SIZE.plant
 	);
 }
 
@@ -532,6 +579,7 @@ export function bush(b: Batch, x: number, z: number, s: number, rand: Rand, y = 
 	const g = new Growth();
 	const colors = [greens.jade, greens.moss, greens.sea, greens.lime][Math.floor(r() * 4)];
 	const dots = [ink.fruit, ink.flower, '#f6e7f0', ink.fruit][Math.floor(r() * 4)];
+	const fruit: Vector3[] = [];
 	const turn = r() * 6;
 	const n = 3 + Math.floor(r() * 2);
 	for (let i = 0; i <= n; i++) {
@@ -549,10 +597,13 @@ export function bush(b: Batch, x: number, z: number, s: number, rand: Rand, y = 
 		});
 		for (let k = 0; k < 3; k++) {
 			const p = around(r() * 6, wide * 0.72, wide * 0.72).add(at);
-			b.ball(0.05 * s, dots, x + p.x, y + p.y, z + p.z, 0);
+			fruit.push(p);
 		}
 	}
-	plant(b, x, y, z, g);
+	const bend = bending(0.08 * s, 0.7 * s);
+	plant(b, x, y, z, g, bend, 1, () => {
+		for (const p of fruit) b.swaying(bend(p.y), () => b.ball(0.05 * s, dots, p.x, p.y, p.z, 0));
+	});
 }
 
 /** Elephant ears: big heart-shaped leaves on long stalks. */
@@ -580,13 +631,14 @@ export function bigLeaf(b: Batch, x: number, z: number, s: number, rand: Rand, y
 			r,
 			between(r, -0.1, 0.2)
 		);
-	plant(b, x, y, z, g);
+	plant(b, x, y, z, g, bending(0.18 * s, s));
 }
 
 /** Tall grass with a few flowers in it. */
 export function flowers(b: Batch, x: number, z: number, s: number, rand: Rand, y = 0) {
 	const r = own(rand);
 	const g = new Growth();
+	const heads: Vector3[] = [];
 	const petal = ['#ff7a5c', '#ffd15c', '#f7b4d2', '#f7efd9'][Math.floor(r() * 4)];
 	for (let i = 0; i < 11; i++)
 		g.leaf(
@@ -630,13 +682,18 @@ export function flowers(b: Batch, x: number, z: number, s: number, rand: Rand, y
 				true
 			);
 		}
-		b.ball(0.032 * s, ink.gold, x + head.x, y + head.y + 0.015, z + head.z, 0);
+		heads.push(head);
 	}
-	plant(b, x, y, z, g);
+	const bend = bending(0.2 * s, 0.55 * s);
+	plant(b, x, y, z, g, bend, 1, () => {
+		for (const p of heads)
+			b.swaying(bend(p.y), () => b.ball(0.032 * s, ink.gold, p.x, p.y + 0.015, p.z, 0));
+	});
 }
 
 /** Broad-leaved plant in a pot, for indoors. */
 export function potted(b: Batch, x: number, y: number, z: number, s: number, pot = ink.woodTop) {
+	s *= SIZE.plant;
 	b.cyl(0.2 * s, 0.14 * s, 0.32 * s, pot, x, y, z, 10);
 	b.cyl(0.22 * s, 0.22 * s, 0.05 * s, ink.woodDark, x, y + 0.29 * s, z, 10);
 	const g = new Growth();

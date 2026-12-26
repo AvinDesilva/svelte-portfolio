@@ -73,7 +73,8 @@ For another kind of animal, make a `Creature`, add joints with `joint` and hang 
 
 Plants are in `src/town/plants.ts`, and are put together from the trunks, leaves and leaf clouds in `src/town/foliage.ts`.
 A plant grows into one `Growth` and takes its random numbers from `own(rand)`, so that no two are alike and a change to
-one never moves the others. To let it grow wild, add it to `kinds` in `jungle` in `src/town/land.ts`.
+one never moves the others. `done` takes how far the wind bends the plant at each height, and `Batch.swaying` moves loose
+parts such as fruit along with it. Whatever a monkey sits on or hangs from has to stay still. To let it grow wild, add it to `kinds` in `jungle` in `src/town/land.ts`.
 
 ## Adding a project
 

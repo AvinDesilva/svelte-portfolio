@@ -32,6 +32,17 @@ export const shade = ([deep, mid, light, tip]: Greens, k: number) =>
 			? mix(mid, light, (k - 0.4) / 0.4)
 			: mix(light, tip, (k - 0.8) / 0.4);
 
+/** The sizes Avin picked, compared with the plants as they were first drawn. */
+export const SIZE = { plant: 1.15, leaf: 1.35, leaves: 1.2, wood: 1.15 };
+
+/** How far the wind bends a plant at a height, from 0 to 1. */
+export type Bend = (y: number) => number;
+/** Stiff up to `from`, and then bending more and more until it reaches `most` at `to`. */
+export const bending =
+	(most: number, to: number, from = 0): Bend =>
+	(y) =>
+		clamp(most, 0, 1) * clamp((y - from) / (to - from), 0, 1.15) ** 1.6;
+
 /** Random numbers of its own for each plant, so a change to one never moves the others. */
 export const own = (rand: Rand) => seeded(Math.floor(rand() * 2 ** 31));
 /** A number between `a` and `b`. */
@@ -101,20 +112,30 @@ export class Growth {
 	private pos: number[] = [];
 	private norm: number[] = [];
 	private col: number[] = [];
+	private free: number[] = [];
+	/** How freely the wind moves what is added next, from 0 to 1. The end of a leaf is a little freer than its stem. */
+	private loose = 0;
 
-	private corner(p: Vector3, n: Vector3, c: Color) {
+	private corner(p: Vector3, n: Vector3, c: Color, free: number) {
+		this.free.push(free);
 		this.pos.push(p.x, p.y, p.z);
 		this.norm.push(n.x, n.y, n.z);
 		this.col.push(c.r, c.g, c.b);
 	}
 
-	/** A three-cornered face that shows on the side its directions point to, or on both sides. */
-	face(p: Vector3[], n: Vector3[], c: Color[], both = false) {
+	/** A three-cornered face that shows on the side its directions point to, or on both sides. `free` is `loose` for each corner. */
+	face(
+		p: Vector3[],
+		n: Vector3[],
+		c: Color[],
+		both = false,
+		free = [this.loose, this.loose, this.loose]
+	) {
 		const flat = p[1].clone().sub(p[0]).cross(p[2].clone().sub(p[0]));
 		const front = flat.dot(n[0]) + flat.dot(n[1]) + flat.dot(n[2]) >= 0;
 		const order = front ? [0, 1, 2] : [0, 2, 1];
-		for (const i of order) this.corner(p[i], n[i], c[i]);
-		if (both) for (const i of order.reverse()) this.corner(p[i], n[i], c[i]);
+		for (const i of order) this.corner(p[i], n[i], c[i], free[i]);
+		if (both) for (const i of order.reverse()) this.corner(p[i], n[i], c[i], free[i]);
 	}
 
 	/** Wood, or anything else that is round and long. `radius` and `color` get how far along they are and the angle around. */
@@ -137,7 +158,7 @@ export class Growth {
 					.clone()
 					.multiplyScalar(Math.cos(a))
 					.addScaledVector(binormals[i], Math.sin(a));
-				return { p: mid.clone().addScaledVector(n, radius(t, a)), n, c: color(t, a) };
+				return { p: mid.clone().addScaledVector(n, radius(t, a) * SIZE.wood), n, c: color(t, a) };
 			});
 		});
 		for (let i = 0; i < rings; i++)
@@ -184,11 +205,17 @@ export class Growth {
 				.addScaledVector(side, (s * wide * w) / 2)
 				.addScaledVector(n, -wide * 0.16);
 		const mid = stem.clone().lerp(tip, 0.55);
+		const [f0, f1, f2, f3] = [0, 0.12, 0.25, 0.35].map((k) => Math.min(1, this.loose + k));
 		for (const s of [-1, 1]) {
 			const lit = light.clone().addScaledVector(side, s * 0.25);
 			const far = edge(s, round ? 0.68 : 0.42, round ? 0.86 : 1);
-			this.face([p, far, end], [lit, lit, lit], [stem, mid, tip], both);
-			if (round) this.face([p, edge(s, 0.3, 1), far], [lit, lit, lit], [stem, stem, mid], both);
+			this.face([p, far, end], [lit, lit, lit], [stem, mid, tip], both, [f0, f2, f3]);
+			if (round)
+				this.face([p, edge(s, 0.3, 1), far], [lit, lit, lit], [stem, stem, mid], both, [
+					f0,
+					f1,
+					f2
+				]);
 		}
 	}
 
@@ -200,6 +227,9 @@ export class Growth {
 		rand: Rand,
 		{ leaves = 56, long = 0.3, wide = 0.8, sun = 0, bloom }: Puff = {}
 	) {
+		leaves = Math.round(leaves * SIZE.leaves);
+		long *= SIZE.leaf;
+		this.loose = 0.25;
 		const lumps = ball.points.map(() => between(rand, 0.52, 0.68));
 		for (const f of ball.faces)
 			this.face(
@@ -212,7 +242,7 @@ export class Growth {
 		const turn = rand() * 6;
 		for (let i = 0; i < leaves; i++) {
 			// Evenly spread from the top to well under the middle, because the rest is never seen
-			const y = clamp(1 - ((i + 0.5) / leaves) * 1.62 + between(rand, -0.07, 0.07), -1, 1);
+			const y = clamp(1 - ((i + 0.5) / leaves) * 1.62 + between(rand, -0.07, 0.07), -1, 0.97);
 			const a = turn + i * 2.39996 + between(rand, -0.25, 0.25);
 			const flat = Math.sqrt(1 - y * y);
 			const out = new Vector3(Math.sin(a) * flat, y, Math.cos(a) * flat);
@@ -288,7 +318,8 @@ export class Growth {
 		rand: Rand,
 		sun = 0
 	) {
-		const { long, lift, droop, wide, fingers, curl = 0, hang = 0.4, slim = 0.2 } = how;
+		const { lift, droop, fingers, curl = 0, hang = 0.4, slim = 0.2 } = how;
+		const [long, wide] = [how.long, how.wide].map((k) => k * SIZE.leaf);
 		const line = this.arch(from, a, long, lift, droop, curl, fingers);
 		const rib = shade(colors, 0.75 + sun);
 		for (let i = 1; i <= fingers; i++) {
@@ -311,8 +342,10 @@ export class Growth {
 				],
 				[lit, lit, lit],
 				[rib, rib, rib],
-				true
+				true,
+				[(t - 1 / fingers) * 0.65, (t - 1 / fingers) * 0.65, t * 0.65]
 			);
+			this.loose = t * 0.65;
 			if (t < 0.12) continue;
 			const reach = wide * Math.sin(Math.PI * Math.min(1, 0.16 + t * 0.8)) ** 0.7;
 			for (const s of [-1, 1]) {
@@ -374,17 +407,8 @@ export class Growth {
 		rand: Rand,
 		sun = 0
 	) {
-		const {
-			long,
-			lift,
-			droop,
-			wide,
-			parts = 6,
-			torn = 0,
-			curl = 0,
-			heart = false,
-			stalk = 0
-		} = how;
+		const [long, wide] = [how.long, how.wide].map((k) => k * SIZE.leaf);
+		const { lift, droop, parts = 6, torn = 0, curl = 0, heart = false, stalk = 0 } = how;
 		const line = this.arch(from, a, long, lift, droop, curl, parts);
 		const first = Math.round(stalk * parts);
 		const rib = shade(colors, 0.95 + sun);
@@ -394,6 +418,7 @@ export class Growth {
 			const top = new Vector3().crossVectors(side, way).normalize();
 			const lit = top.clone().multiplyScalar(0.7).addScaledVector(up, 0.55);
 			if (i < first) {
+				const [g0, g1] = [i / parts, (i + 1) / parts].map((k) => k * 0.8);
 				const w = 0.018 + 0.02 * long;
 				const [p, q] = [line[i], line[i + 1]];
 				const c = [
@@ -402,10 +427,12 @@ export class Growth {
 					q.clone().addScaledVector(side, -w),
 					q.clone().addScaledVector(side, w)
 				];
-				this.face([c[0], c[1], c[2]], [lit, lit, lit], [rib, rib, rib], true);
-				this.face([c[0], c[2], c[3]], [lit, lit, lit], [rib, rib, rib], true);
+				this.face([c[0], c[1], c[2]], [lit, lit, lit], [rib, rib, rib], true, [g0, g0, g1]);
+				this.face([c[0], c[2], c[3]], [lit, lit, lit], [rib, rib, rib], true, [g0, g1, g1]);
 				continue;
 			}
+			// The end of the leaf moves most, and its edges a little more than its rib.
+			const [f0, f1] = [i / parts, (i + 1) / parts].map((k) => k * 0.8);
 			const [c0, c1] = [i, i + 1].map((k) => shade(colors, 0.36 + (k / parts) * 0.3 + sun));
 			const [t0, t1] = [i, i + 1].map((k) => (k - first) / (parts - first));
 			const span = (t: number) =>
@@ -426,8 +453,12 @@ export class Growth {
 				const e1 = edge(t1, i + 1, -slit).addScaledVector(up, -slit * 0.6);
 
 				const l = lit.clone().addScaledVector(side, -s * 0.22);
-				this.face([line[i], e0, e1], [lit, l, l], [rib, c0, c1], true);
-				this.face([line[i], e1, line[i + 1]], [lit, l, lit], [rib, c1, rib], true);
+				this.face([line[i], e0, e1], [lit, l, l], [rib, c0, c1], true, [f0, f0 + 0.1, f1 + 0.2]);
+				this.face([line[i], e1, line[i + 1]], [lit, l, lit], [rib, c1, rib], true, [
+					f0,
+					f1 + 0.2,
+					f1
+				]);
 			}
 		}
 	}
@@ -436,12 +467,14 @@ export class Growth {
 		return this.pos.length / 9;
 	}
 
-	/** The finished shape. Its colours are its own, so give `Batch.add` none. */
-	done() {
+	/** The finished shape. Its colours are its own, so give `Batch.add` none. `bend` tells how far the wind bends it at each height. */
+	done(bend: Bend = () => 0) {
 		const g = new BufferGeometry();
 		g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
 		g.setAttribute('normal', new BufferAttribute(new Float32Array(this.norm), 3));
 		g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
+		const sway = this.free.flatMap((free, i) => [bend(this.pos[i * 3 + 1]), free]);
+		g.setAttribute('sway', new BufferAttribute(new Float32Array(sway), 2));
 		return g;
 	}
 }
