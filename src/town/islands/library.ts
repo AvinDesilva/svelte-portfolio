@@ -605,11 +605,12 @@ function furnish(room: Room, crew: Troop, life: Life) {
 	potted(b, -3.95, FLOOR, -1.05, 1.0);
 
 	const [px, pz] = [HALF_W + 0.35, HALF_D + 0.35];
-	lampPost(b, glow, px, pz, Math.PI * 1.25);
+	// These two stand on the corners of the wall, as the way between it and the river is narrow.
+	lampPost(b, glow, HALF_W, HALF_D, Math.PI * 1.25);
 	lampPost(b, glow, -px, pz, 2.36, 3.3);
-	lampPost(b, glow, px, -pz, -0.79, 3.3);
+	lampPost(b, glow, HALF_W, -HALF_D, -0.79, 3.3);
 	b.cyl(0.05, 0.08, 3.4, ink.bamboo, -px, 0, -pz, 7);
-	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.4, 17);
+	garland(b, glow, [-px, 3.35, -pz], [HALF_W, 3.25, -HALF_D], 0.4, 17);
 	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.4, 15);
 
 	const y = FLOOR;
@@ -653,6 +654,8 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'byArmchair',
 		next: ['nap on the table', 'reading at the bookcase'],
 		fills: 'rest',
+		// Over the corner of the chair
+		tail: [1.6, 0.8, 1],
 		tool: novel,
 		settle(who) {
 			who.sit(0.46).holdBook();
@@ -788,6 +791,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		swivel: 1.4,
 		next: ['armchair', 'reading at the bookcase'],
 		fills: 'play',
+		tail: [0, 0.4, 1.4],
 		tool: bookTool(crew, '#27597c', 3.7, y + 0.02, 1.7),
 		settle(who) {
 			who.squat().holdBook();
@@ -827,6 +831,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'byShelf',
 		next: ['armchair', 'studying'],
 		fills: 'learn',
+		tail: [0, -1.4, 1],
 		tool: tale,
 		settle: (who) => who.holdBook(),
 		act(who, t) {
@@ -846,6 +851,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		ask: 'bySearch',
 		next: ['armchair', 'studying', 'listening cushion'],
 		fills: 'learn',
+		tail: [0, -1.2, 1.4],
 		act(who, t) {
 			// The finger goes along one shelf and then the next
 			const along = Math.sin(t * 0.55);
@@ -867,6 +873,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		swivel: 1.4,
 		next: ['typewriter', 'writing'],
 		fills: 'play',
+		tail: [0.8, -1.6, -1],
 		tool: page,
 		settle(who) {
 			who.squat();
@@ -928,6 +935,7 @@ function outdoors(crew: Troop, life: Life) {
 		door: 'watering',
 		next: ['armchair', 'nap on the table'],
 		fills: 'make',
+		tail: [0.4],
 		tool: can,
 		act(who, t) {
 			who.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;

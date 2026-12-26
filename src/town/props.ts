@@ -1,5 +1,5 @@
 import { Object3D, Vector3 } from 'three';
-import type { Creature, Troop } from './crowd';
+import type { Troop } from './crowd';
 import { ink } from './kit';
 
 const quarter = Math.PI / 2;
@@ -18,15 +18,15 @@ const joint = (on: Object3D) => {
 };
 
 /** A red steel toolbox that hangs from the hand by its handle. */
-export function toolbox(who: Creature, hand: Object3D) {
-	who.hang('box', hand, ink.red, [0.17, 0.13, 0.38], [0, -0.215, 0]);
-	who.hang('box', hand, '#a32c33', [0.186, 0.035, 0.396], [0, -0.14, 0]);
-	who.hang('box', hand, ink.red, [0.11, 0.035, 0.34], [0, -0.108, 0]);
-	who.hang('box', hand, ink.dark, [0.178, 0.022, 0.388], [0, -0.275, 0]);
+export function toolbox(troop: Troop, hand: Object3D) {
+	troop.hang('box', hand, ink.red, [0.17, 0.13, 0.38], [0, -0.215, 0]);
+	troop.hang('box', hand, '#a32c33', [0.186, 0.035, 0.396], [0, -0.14, 0]);
+	troop.hang('box', hand, ink.red, [0.11, 0.035, 0.34], [0, -0.108, 0]);
+	troop.hang('box', hand, ink.dark, [0.178, 0.022, 0.388], [0, -0.275, 0]);
 	// Only the upper half of the ring shows, as a handle
-	who.hang('ring', hand, ink.steelLight, [0.115, 0.1, 0.08], [0, -0.1, 0], ACROSS);
+	troop.hang('ring', hand, ink.steelLight, [0.115, 0.1, 0.08], [0, -0.1, 0], ACROSS);
 	for (const s of [-1, 1])
-		who.hang('box', hand, ink.gold, [0.2, 0.055, 0.034], [0, -0.15, s * 0.11]);
+		troop.hang('box', hand, ink.gold, [0.2, 0.055, 0.034], [0, -0.15, s * 0.11]);
 }
 
 /** An open book with its spine in the middle of `held` and its pages towards +z. */

@@ -36,14 +36,45 @@ export const ARM = 0.44;
 
 /** End of the wavy tail: how high, and how far forward. */
 export const TUFT: [number, number] = [0.6, -0.78];
-/** A tail through these points, each given as how high and how far forward it is. */
-const tail = (parts: number, points: [number, number][]) =>
-	new TubeGeometry(
-		new CatmullRomCurve3(points.map(([y, z]) => new Vector3(0, y, z))),
-		parts,
-		0.042,
-		5
-	);
+/** The three kinds of tails, each as points that say how high and how far forward it is there. */
+const TAILS = {
+	/** Up and forward again at the end, like a question mark. */
+	tailHook: [
+		[0, 0],
+		[-0.16, -0.25],
+		[-0.1, -0.58],
+		[0.13, -0.78],
+		[0.36, -0.74],
+		[0.41, -0.57],
+		[0.29, -0.52]
+	],
+	/** Rolled up into a coil. */
+	tailCoil: [
+		[0, 0],
+		[-0.12, -0.16],
+		[-0.11, -0.37],
+		...Array.from({ length: 13 }, (_, i): [number, number] => {
+			const [turn, out] = [0.5 + i * 0.75, 0.25 - i * 0.0155];
+			return [0.2 - Math.cos(turn) * out, -0.55 - Math.sin(turn) * out];
+		})
+	],
+	/** A long wave that ends pointing up and away. It has a tuft at `TUFT`. */
+	tailWave: [
+		[0, 0],
+		[-0.13, -0.18],
+		[-0.09, -0.42],
+		[0.08, -0.57],
+		[0.25, -0.53],
+		[0.4, -0.5],
+		[0.53, -0.61],
+		TUFT
+	]
+} satisfies Record<string, [number, number][]>;
+/** The line along the middle of a tail. */
+export const tailLine = (kind: keyof typeof TAILS) =>
+	new CatmullRomCurve3(TAILS[kind].map(([y, z]) => new Vector3(0, y, z)));
+const tail = (parts: number, kind: keyof typeof TAILS) => () =>
+	new TubeGeometry(tailLine(kind), parts, 0.042, 5);
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
@@ -94,40 +125,9 @@ const shapes = {
 	shade: () => new CylinderGeometry(0.3, 0.3, 0.004, 14),
 	banana: () => bananaShape('peel'),
 	bananaEnds: () => bananaShape('ends'),
-	/** Up and forward again at the end, like a question mark. */
-	tailHook: () =>
-		tail(16, [
-			[0, 0],
-			[-0.16, -0.25],
-			[-0.1, -0.58],
-			[0.13, -0.78],
-			[0.36, -0.74],
-			[0.41, -0.57],
-			[0.29, -0.52]
-		]),
-	/** Rolled up into a coil. */
-	tailCoil: () =>
-		tail(34, [
-			[0, 0],
-			[-0.12, -0.16],
-			[-0.11, -0.37],
-			...Array.from({ length: 13 }, (_, i): [number, number] => {
-				const [turn, out] = [0.5 + i * 0.75, 0.25 - i * 0.0155];
-				return [0.2 - Math.cos(turn) * out, -0.55 - Math.sin(turn) * out];
-			})
-		]),
-	/** A long wave that ends pointing up and away. It has a tuft at `TUFT`. */
-	tailWave: () =>
-		tail(18, [
-			[0, 0],
-			[-0.13, -0.18],
-			[-0.09, -0.42],
-			[0.08, -0.57],
-			[0.25, -0.53],
-			[0.4, -0.5],
-			[0.53, -0.61],
-			TUFT
-		])
+	tailHook: tail(16, 'tailHook'),
+	tailCoil: tail(34, 'tailCoil'),
+	tailWave: tail(18, 'tailWave')
 } satisfies Record<string, () => BufferGeometry>;
 
 export type Part = keyof typeof shapes;
