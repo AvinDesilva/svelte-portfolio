@@ -29,10 +29,12 @@ export function createControls(o: Options) {
 	let glide = 0;
 	const gliding = () => Math.abs(glide) > 0.02;
 
-	// One finger spins and tilts. Two fingers zoom and move.
+	// One finger spins and tilts, or pulls the islands along. Two fingers zoom and move.
 	const fingers = new Map<number, { x: number; y: number }>();
 	let start0 = { x: 0, y: 0 };
 	let moved = false;
+	/** Whether dragging pulls the islands along instead of turning them: always, or only this time. */
+	const pull = { always: false, now: false };
 	let lastMove = 0;
 	const zoomAt = (x: number, y: number, by: number) => {
 		const zoom = clamp(hand.zoom * by, 0.7, 5);
@@ -44,8 +46,10 @@ export function createControls(o: Options) {
 		o.slide((middle.cx - (x - box.left)) * (ratio - 1), (middle.cy - (y - box.top)) * (ratio - 1));
 	};
 	stage.addEventListener('pointerdown', (e) => {
-		if (e.pointerType === 'mouse' && e.button) return;
+		if (e.pointerType === 'mouse' && e.button && e.button !== 2) return;
 		if (!fingers.size) {
+			pull.now = pull.always || e.shiftKey || e.button === 2;
+			stage.classList.toggle('pulling', pull.now);
 			moved = false;
 			start0 = { x: e.clientX, y: e.clientY };
 		} else moved = true;
@@ -73,7 +77,8 @@ export function createControls(o: Options) {
 		if (!stage.hasPointerCapture(e.pointerId)) stage.setPointerCapture(e.pointerId);
 		const dx = e.clientX - f.x;
 		const dy = e.clientY - f.y;
-		if (fingers.size === 1) {
+		if (fingers.size === 1 && pull.now) o.slide(dx, dy);
+		else if (fingers.size === 1) {
 			// Dragging across the whole screen turns the islands a little over halfway round.
 			const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
 			hand.turn += by;
@@ -96,8 +101,9 @@ export function createControls(o: Options) {
 	});
 	const release = (e: PointerEvent) => {
 		if (!fingers.delete(e.pointerId)) return;
+		if (!fingers.size) stage.classList.remove('pulling');
 		if (e.timeStamp - lastMove > 80 || o.calm) glide = 0;
-		if (e.type === 'pointerup' && !moved && e.target === canvas) {
+		if (e.type === 'pointerup' && !moved && !e.button && e.target === canvas) {
 			o.onTap(e);
 		}
 		if (moved && !fingers.size) o.onLetGo();
@@ -117,7 +123,8 @@ export function createControls(o: Options) {
 		},
 		true
 	);
-	stage.addEventListener('dragstart', (e) => e.preventDefault());
+	for (const other of ['dragstart', 'contextmenu'])
+		stage.addEventListener(other, (e) => e.preventDefault());
 	stage.addEventListener(
 		'wheel',
 		(e) => {
@@ -130,6 +137,11 @@ export function createControls(o: Options) {
 
 	return {
 		hand,
+		/** Makes every drag pull the islands along, or turn them again. */
+		pull(on: boolean) {
+			pull.always = on;
+			stage.classList.toggle('pull', on);
+		},
 		/** Whether a finger is down. */
 		get touched() {
 			return fingers.size > 0;

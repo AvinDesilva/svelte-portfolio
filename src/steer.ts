@@ -2,7 +2,7 @@ import type { createTown } from './town';
 
 type Town = Awaited<ReturnType<typeof createTown>>;
 
-/** The small button in the corner. It opens into see-through buttons that move, turn, zoom, recenter and level the islands. */
+/** The small buttons in the corner. The hand makes a drag pull the islands along. The other opens into see-through buttons that move, turn, zoom, recenter and level the islands. */
 export function steer(town: Town) {
 	const box = document.querySelector<HTMLElement>('#steer')!;
 	/** What each button does. `n` is 1 for a press, and less for each beat while it is held down. */
@@ -17,6 +17,13 @@ export function steer(town: Town) {
 		in: (n) => town.zoom(1.3 ** n),
 		out: (n) => town.zoom(1.3 ** -n)
 	};
+
+	const grab = document.querySelector<HTMLElement>('#grab')!;
+	grab.addEventListener('click', () => {
+		const on = grab.getAttribute('aria-pressed') !== 'true';
+		grab.setAttribute('aria-pressed', String(on));
+		town.pull(on);
+	});
 
 	let timer = 0;
 	const letGo = () => clearInterval(timer);

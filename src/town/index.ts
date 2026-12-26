@@ -613,7 +613,7 @@ export async function createTown(o: Options) {
 	const hover = (name: string | null) => {
 		if (name === hovered) return;
 		hovered = name;
-		o.canvas.style.cursor = name ? 'pointer' : 'grab';
+		o.canvas.style.cursor = name ? 'pointer' : '';
 		o.onHover(name);
 		wake();
 	};
@@ -710,6 +710,8 @@ export async function createTown(o: Options) {
 			settleView();
 			wake(1800);
 		},
+		/** Whether dragging pulls the islands along instead of turning them. */
+		pull: controls.pull,
 		/** Moves the view by this many pixels. */
 		move(x: number, y: number) {
 			slide(x, y);

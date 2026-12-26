@@ -263,6 +263,7 @@ article h3 {
 }
 #stage,
 #steer,
+#grab,
 #dice,
 #mood {
 	display: none;
@@ -278,7 +279,6 @@ article h3 {
 	inset: 0;
 	width: 100%;
 	height: 100%;
-	cursor: grab;
 }
 /* Smaller on small screens, whichever way they are held */
 .live h1 {
@@ -507,7 +507,8 @@ section h2 + p {
 #steer button:focus-visible {
 	outline-offset: -3px;
 }
-#steer svg {
+#steer svg,
+#grab svg {
 	width: 20px;
 	fill: none;
 	stroke: currentColor;
@@ -542,6 +543,45 @@ section h2 + p {
 			transform: scale(0.35);
 		}
 	}
+}
+/* Beside it: whether a drag pulls the islands along */
+.live #grab {
+	--edge: 12px;
+	position: fixed;
+	z-index: 1;
+	right: calc(var(--edge) + 55px);
+	bottom: max(12px, env(safe-area-inset-bottom, 0px));
+	display: grid;
+	place-items: center;
+	width: 47px;
+	height: 47px;
+	padding: 0;
+	border: 1.5px solid color-mix(in srgb, var(--sand) 55%, transparent);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--panel) 62%, transparent);
+	color: var(--ink);
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+#steer.open + #grab {
+	right: calc(var(--edge) + 125px);
+}
+#grab[aria-pressed='true'] {
+	background: var(--sand);
+	color: var(--deep);
+}
+#grab[aria-pressed='true'] svg {
+	filter: none;
+}
+.inside #grab {
+	--edge: calc(min(27rem, 46vw) + 12px);
+}
+.pull #town {
+	cursor: grab !important;
+}
+.pulling #town {
+	cursor: grabbing !important;
 }
 .inside #steer {
 	right: calc(min(27rem, 46vw) + 12px);
@@ -648,6 +688,16 @@ section h2 + p {
 		bottom: auto;
 		left: 8px;
 		transform-origin: 0 0;
+	}
+	.inside #grab {
+		top: max(8px, env(safe-area-inset-top, 0px));
+		right: auto;
+		bottom: auto;
+		left: 63px;
+	}
+	.inside #steer.open + #grab {
+		right: auto;
+		left: 133px;
 	}
 	.inside #steer .opener {
 		order: -2;
