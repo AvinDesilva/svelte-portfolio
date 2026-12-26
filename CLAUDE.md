@@ -1,4 +1,4 @@
-# svelte-portfolio
+# portfolio
 
 ## Agent rules
 

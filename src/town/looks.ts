@@ -1,0 +1,200 @@
+import {
+	Color,
+	MeshBasicMaterial,
+	MeshLambertMaterial,
+	Vector2,
+	Vector3,
+	type Material
+} from 'three';
+import { DIP, loads } from './map';
+
+interface Look {
+	/** The dice turn its blues and greens to other colours. */
+	hue?: boolean;
+	/** Comes up out of the ground as the page opens. */
+	grow?: boolean;
+	/** Sinks under the walkers. */
+	bridge?: boolean;
+	/** Thins out into the air, like the waterfall. */
+	fall?: boolean;
+	/** Turns see-through when it comes between you and a room. */
+	clear?: boolean;
+	/** Lit by a lamp: the one of the island this is part of, or whichever is nearest. */
+	lamp?: 'own' | 'nearest';
+}
+
+/** Where the lamp of an island hangs, from its middle. */
+export const LAMP = new Vector3(0.4, 2.5, 0.2);
+/** Height from which `clear` makes things see-through, and how far out from the middle. */
+const CLEAR = { y: 1.5, out: 4.4 };
+/** Whether any of this three-cornered face can turn see-through. Only those have to be drawn blended, which is dearer. */
+export function canClear(p: Float32Array, i: number) {
+	let high = false;
+	let out = false;
+	for (let k = i; k < i + 9; k += 3) {
+		high ||= p[k + 1] > CLEAR.y;
+		out ||= Math.abs(p[k]) - 0.8 >= CLEAR.out || Math.abs(p[k + 2]) >= CLEAR.out;
+	}
+	return high && out;
+}
+
+/**
+ * All materials of the islands. Every island uses these same ones, and each is measured from the middle
+ * of its island, so another island needs no new shader.
+ *
+ * `lamps` holds one warm light for each island. A real light in three.js would be worked out for every
+ * pixel on every island. Here an island is lit by its own, and whatever moves by the nearest, so a pixel only pays for one.
+ */
+export function createLooks(lamps: Vector3[]) {
+	const uniforms = {
+		hue: { value: 0 },
+		/** Seconds since things began to come up out of the ground. */
+		grown: { value: 0 },
+		/** The direction of the camera, seen from above. */
+		towards: { value: new Vector2() },
+		loads: { value: loads.spots },
+		lamps: { value: lamps },
+		lampLight: { value: new Color() }
+	};
+
+	/** Small additions to three's own materials. */
+	const dress = <T extends Material>(material: T, look: Look) => {
+		material.customProgramCacheKey = () => JSON.stringify(look);
+		material.onBeforeCompile = (shader) => {
+			Object.assign(shader.uniforms, uniforms);
+			const shared = `
+				${look.fall || look.clear ? 'varying vec3 place;' : ''}
+				${look.lamp ? 'varying vec3 toLamp;' : ''}
+				${look.bridge ? 'varying float reach;' : ''}`;
+			let move = '';
+			// Whatever stands on the ground comes up out of it, from the middle of each island outwards.
+			if (look.grow)
+				move += `
+				if (transformed.y > 0.06) {
+					float k = clamp((grown - length(position.xz) * 0.1) / 0.9, 0.0, 1.0) - 1.0;
+					float under = 2.0 * k * k * k + k * k;
+					transformed.y = max(-0.3, transformed.y + under * 7.0);
+					// Still inside the island until then, so nothing sticks out over the cliff.
+					transformed.xz *= 1.0 - max(0.0, -under) * 0.3;
+				}`;
+			if (look.bridge)
+				move += `
+				vec2 here = (modelMatrix * vec4(position, 1.0)).xz;
+				float weight = 0.0;
+				for (int i = 0; i < ${loads.spots.length}; i++) {
+					vec2 away = here - loads[i].xz;
+					weight += exp(-dot(away, away) / 1.6);
+				}
+				transformed.y -= min(weight, 1.6) * ${DIP.toFixed(2)} * give;`;
+			if (look.fall || look.clear) move += `\nplace = position;`;
+			shader.vertexShader = shader.vertexShader
+				.replace(
+					'#include <common>',
+					`#include <common>
+					uniform float grown;
+					uniform vec3 loads[${loads.spots.length}];
+					uniform vec3 lamps[${lamps.length}];
+					${look.bridge ? 'attribute float give;' : ''}
+					${shared}`
+				)
+				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${move}`);
+			if (look.lamp === 'own')
+				shader.vertexShader = shader.vertexShader.replace(
+					'#include <project_vertex>',
+					`#include <project_vertex>
+					toLamp = mat3(viewMatrix) * (vec3(${LAMP.toArray().join(', ')}) - transformed);`
+				);
+			if (look.lamp === 'nearest')
+				shader.vertexShader = shader.vertexShader.replace(
+					'#include <project_vertex>',
+					`#include <project_vertex>
+					{
+						vec4 at = vec4(transformed, 1.0);
+						#ifdef USE_INSTANCING
+							at = instanceMatrix * at;
+							// All of a shape has to pick the same lamp.
+							vec3 middle = (modelMatrix * instanceMatrix[3]).xyz;
+						#endif
+						at = modelMatrix * at;
+						#ifndef USE_INSTANCING
+							vec3 middle = at.xyz;
+						#endif
+						vec3 lamp = lamps[0];
+						for (int i = 1; i < ${lamps.length}; i++)
+							if (distance(lamps[i], middle) < distance(lamp, middle)) lamp = lamps[i];
+						toLamp = mat3(viewMatrix) * (lamp - at.xyz);
+						// Out before the middle of a bridge, where one lamp hands over to the other
+						${look.bridge ? 'reach = smoothstep(0.0, 4.0, 11.0 - distance(lamp, at.xyz));' : ''}
+					}`
+				);
+			let fragment = shader.fragmentShader.replace(
+				'#include <common>',
+				`#include <common>
+				uniform float hue;
+				uniform vec2 towards;
+				uniform vec3 lampLight;
+				${shared}`
+			);
+			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
+			if (look.hue)
+				fragment = fragment.replace(
+					'#include <color_fragment>',
+					`#include <color_fragment>
+					{
+						vec3 c = diffuseColor.rgb;
+						vec3 k = vec3(0.57735);
+						vec3 t = c * cos(hue) + cross(k, c) * sin(hue) + k * dot(k, c) * (1.0 - cos(hue));
+						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
+					}`
+				);
+			// The same sum as a point light in three.js that reaches 12 far.
+			if (look.lamp)
+				fragment = fragment.replace(
+					'#include <lights_fragment_begin>',
+					`#include <lights_fragment_begin>
+					{
+						float far = length(toLamp);
+						float fade = clamp(1.0 - pow4(far / 12.0), 0.0, 1.0);
+						reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * lampLight *
+							saturate(dot(geometryNormal, toLamp / far)) * fade * fade / max(pow(far, 1.5), 0.01)${look.bridge ? ' * reach' : ''};
+					}`
+				);
+			// Treetops turn see-through when they come between you and a room, so every side has a view.
+			if (look.clear)
+				fragment = fragment.replace(
+					'#include <opaque_fragment>',
+					`#include <opaque_fragment>
+					float near = smoothstep(0.55, 0.8, dot(normalize(place.xz), towards));
+					gl_FragColor.a = 1.0 - 0.78 * near * smoothstep(${CLEAR.y.toFixed(1)}, 2.2, place.y) *
+						step(${CLEAR.out.toFixed(1)}, max(abs(place.x) - 0.8, abs(place.z)));`
+				);
+			if (look.fall)
+				fragment = fragment.replace(
+					'#include <opaque_fragment>',
+					`#include <opaque_fragment>
+					gl_FragColor.a = smoothstep(-8.8, -2.5, place.y);`
+				);
+			shader.fragmentShader = fragment;
+		};
+		return material;
+	};
+	const lit = (look: Look) => dress(new MeshLambertMaterial({ vertexColors: true }), look);
+	const bright = (look: Look) => dress(new MeshBasicMaterial({ vertexColors: true }), look);
+
+	const treetops = lit({ lamp: 'own', hue: true, grow: true, clear: true });
+	const water = bright({ hue: true, fall: true });
+	treetops.transparent = water.transparent = true;
+	return {
+		uniforms,
+		land: lit({ lamp: 'own', hue: true, grow: true }),
+		treetops,
+		room: lit({ lamp: 'own', grow: true }),
+		glow: bright({ grow: true }),
+		water,
+		planks: lit({ lamp: 'nearest', bridge: true }),
+		strays: lit({ hue: true }),
+		balloon: lit({}),
+		/** For animals, whose colours come with each shape. */
+		fur: dress(new MeshLambertMaterial(), { lamp: 'nearest' })
+	};
+}

@@ -1,0 +1,724 @@
+import { CatmullRomCurve3, Vector3 } from 'three';
+import type { Troop } from '../crowd';
+import {
+	bench,
+	crate,
+	frame,
+	garland,
+	lampPost,
+	portrait,
+	poster,
+	slab,
+	stand,
+	tools
+} from '../furniture';
+import { ink, seeded, type Batch } from '../kit';
+import { jungle, lawn, ribbon, rock, room, sand } from '../land';
+import { loop, places } from '../map';
+import { Monkey } from '../monkey';
+import { banana, bush, fern, greatTree, mushrooms, potted, vine } from '../plants';
+import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { Track, stroll } from '../walkers';
+import type { Island } from '.';
+
+const at = places.library;
+
+/** The big tree, and the end of the bough that a monkey hangs from to read. */
+const readingTree = { x: -4.6, z: -6.5 };
+const perch = new Vector3(-6.6, 3.85, -4.6);
+
+/** The dock behind the room: where it leaves the grass, and where it ends. */
+const dock = { x: -1.2, from: -6.4, to: -11, wide: 2 };
+/** Where the pelican lands. */
+export const landing = new Vector3(dock.x + 0.4, 0.2, dock.to + 0.25).add(at);
+
+/** The round of the monkey who reads while it walks. */
+const round = loop([
+	[3.3, 0.1],
+	[5, -0.5],
+	[5.65, 0.6],
+	[5.7, 3.4],
+	[4.4, 5],
+	[1, 5.1],
+	[-2.2, 5.1],
+	[-3, 4],
+	[-2.6, 1.9],
+	[-1.4, 1.3],
+	[0.6, 1.4],
+	[1.9, 0.95]
+]);
+
+/** The stream on the library's island. It ends at the cliff and falls into the clouds. */
+const river = new CatmullRomCurve3(
+	[
+		[4.1, -6.7],
+		[5.9, -5.9],
+		[6.8, -4.3],
+		[6.9, -2],
+		[7.1, 0],
+		[6.9, 2.2],
+		[6.9, 4],
+		[6.1, 5.6],
+		[5.7, 6.8]
+	].map(([x, z]) => new Vector3(x, 0, z))
+);
+const riverEnd = river.points[river.points.length - 1];
+
+/** A wooden dock that reaches out over the cliff, held up by beams, with crates of books on it. */
+function pier(b: Batch, glow: Batch, rand: () => number) {
+	const { x, from, to, wide } = dock;
+	const top = 0.2;
+	const n = Math.round((from - to) / 0.3);
+	for (let i = 0; i < n; i++)
+		b.box(
+			wide + rand() * 0.16,
+			0.08,
+			0.26,
+			[ink.woodLight, ink.woodTop, '#d79a5e', ink.wood][Math.floor(rand() * 4)],
+			x + (rand() - 0.5) * 0.06,
+			top - 0.08,
+			from - (i + 0.5) * 0.3,
+			[0, (rand() - 0.5) * 0.05, 0]
+		);
+	b.box(wide - 0.3, 0.1, 0.5, ink.stone, x, 0, from + 0.3);
+	for (const s of [-1, 1]) {
+		const side = x + s * (wide / 2 - 0.15);
+		b.box(0.14, 0.14, from - to, ink.woodDark, side, top - 0.22, (from + to) / 2);
+		for (const z of [to + 0.25, to + 1.9]) {
+			b.rod([side, top - 0.12, z], [side, -2.8, -7.2], 0.08, ink.wood, 6);
+			b.cyl(0.09, 0.1, 0.95, ink.bark, side, top - 0.3, z, 8);
+			b.cyl(0.115, 0.115, 0.1, ink.sandLight, side, top + 0.42, z, 8);
+		}
+		b.rod([side, top + 0.5, to + 0.25], [side, top + 0.38, to + 1.08], 0.03, ink.sandLight);
+		b.rod([side, top + 0.38, to + 1.08], [side, top + 0.5, to + 1.9], 0.03, ink.sandLight);
+		// Lanterns at the end show the pelican the way.
+		b.cyl(0.03, 0.17, 0.12, ink.bamboo, side, top + 1.0, to + 0.25, 8);
+		glow.cyl(0.11, 0.09, 0.26, '#ffd27a', side, top + 0.74, to + 0.25, 8);
+	}
+	const covers = [ink.red, '#27597c', ink.gold, '#3f8a5c', ink.orange, '#7d4a6b'];
+	const pile = (px: number, y: number, pz: number, count: number) => {
+		for (let i = 0; i < count; i++) {
+			const turn = rand() * 0.8 - 0.4;
+			b.box(0.36, 0.075, 0.27, covers[Math.floor(rand() * 6)], px, y + i * 0.08, pz, [0, turn, 0]);
+			b.box(0.34, 0.05, 0.275, ink.paper, px + 0.012, y + 0.012 + i * 0.08, pz, [0, turn, 0]);
+		}
+	};
+	const crateOfBooks = (px: number, pz: number) => {
+		b.box(0.62, 0.42, 0.5, ink.woodTop, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top + 0.36, pz);
+		for (let i = 0; i < 5; i++)
+			b.box(0.09, 0.2, 0.36, covers[(i * 5 + 1) % 6], px - 0.22 + i * 0.11, top + 0.36, pz);
+	};
+	crateOfBooks(x + 0.6, from - 0.9);
+	pile(x + 0.62, top, from - 1.65, 5);
+	pile(x - 0.66, top, from - 0.75, 7);
+}
+
+/** Everything on this island except the platform. */
+function landscape(b: Batch, glow: Batch, fall: Batch) {
+	const rand = seeded(8);
+	rock(b, 21, riverEnd);
+	const grass = lawn(b, 15);
+	sand(b, at, [round], rand);
+	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
+
+	pier(b, glow, seeded(51));
+	const low = seeded(33);
+	fern(b, 1.3, -6.6, 1, low);
+	bush(b, 2.3, -6.9, 0.7, low);
+	fern(b, 3.1, -6.3, 0.9, low);
+	mushrooms(glow, b, 2.0, -6.1);
+	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
+	for (const [more, y, color] of [
+		[0.4, 0.026, ink.earth],
+		[0.12, 0.032, ink.foam],
+		[0, 0.038, ink.river]
+	] as const)
+		b.add(
+			ribbon(river, (t) => wide(t) + more, y),
+			color
+		);
+	// The waterfall thins out as it drops into the clouds
+	const { x, z } = riverEnd;
+	const out = z + 1;
+	const long = 9;
+	const half = wide(1) / 2;
+	fall.box(half * 2, 0.06, 1, '#17b2d6', x, -0.01, z + 0.48);
+	for (let i = 0; i < 6; i++) {
+		const y = -(i / 6) * long + 0.05;
+		const thin = (k: number) => half * (1 - (k / 6) * 0.45);
+		fall.quad(
+			[x - thin(i + 1), y - long / 6, out],
+			[x + thin(i + 1), y - long / 6, out],
+			[x + thin(i), y, out],
+			[x - thin(i), y, out],
+			['#17b2d6', '#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b'][i],
+			['#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b', '#17557a'][i]
+		);
+	}
+	for (let i = 0; i < 12; i++)
+		fall.box(
+			0.045,
+			0.7 + rand() * 1.3,
+			0.02,
+			i < 7 ? ink.white : '#7fd8ea',
+			x + (rand() - 0.5) * half * 1.3,
+			-1.6 - rand() * long * 0.62,
+			out + 0.02
+		);
+
+	// The banana garden, from sprout to plant
+	for (let i = 0; i < 4; i++) {
+		const bx = -1.3 + i * 1.6;
+		b.box(1.4, 0.12, 1.25, ink.woodDark, bx, 0, 6.45);
+		b.box(1.28, 0.13, 1.13, ink.earth, bx, 0, 6.45);
+		for (let k = 0; k < 4; k++)
+			banana(
+				b,
+				bx - 0.32 + (k % 2) * 0.64,
+				6.15 + Math.floor(k / 2) * 0.6,
+				0.26 + i * 0.1,
+				rand,
+				0.1
+			);
+	}
+	jungle(b, glow, grass, {
+		at,
+		own: [round],
+		taken: [
+			room,
+			[-4.6, -6.4, 1.7, 1.7],
+			// Only low plants beside the dock, so the pelican stays in view
+			[2.3, -6.5, 1.8, 1.4],
+			[dock.x, -7, 1.7, 2],
+			[1.1, 6.4, 3.4, 1.1],
+			[-3, 6.4, 0.7, 0.7]
+		],
+		water: river.getPoints(40),
+		low: (x) => x < -4
+	});
+}
+
+const covers = [
+	'#b8434a',
+	'#27597c',
+	'#e8b144',
+	'#3f8a5c',
+	'#e08a35',
+	'#7d4a6b',
+	'#3b8f96',
+	'#e2d3ae',
+	'#7c3a30',
+	'#4a6fa0'
+];
+
+/** What stands in the library, and what its monkeys do there. */
+function furnish(room: Room, crew: Troop) {
+	const { b, glow } = room;
+	platform(room, {
+		floor: ['#9c6540', '#8d5836', '#a87049', '#94603c'],
+		trim: ink.leaf,
+		gaps: [
+			['west', 0],
+			['south', -3],
+			['east', -0.5]
+		]
+	});
+	const rand = seeded(5);
+	const wz = -HALF_D + 0.2;
+	const wx = -HALF_W + 0.2;
+	const quarter = Math.PI / 2;
+	const cover = () => covers[Math.floor(rand() * covers.length)];
+
+	const shelves = (w: number, first: number) => {
+		b.box(w, 2.26, 0.05, ink.woodDeep, 0, 0, 0.03);
+		for (const s of [-1, 1]) {
+			b.box(0.09, 2.26, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
+			b.box(0.05, 1.96, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
+		}
+		b.box(w + 0.2, 0.1, 0.54, ink.woodTop, 0, 2.26, 0.25);
+		b.box(w + 0.24, 0.05, 0.74, ink.leaf, 0, 2.42, 0.27, [0.16, 0, 0]);
+		b.box(w + 0.24, 0.07, 0.07, ink.leafDark, 0, 2.31, 0.62);
+		b.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
+		for (let r = first; r < 4; r++) {
+			const y = 0.12 + r * 0.54;
+			b.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
+			let a = -w / 2 + 0.1;
+			while (a < w / 2 - 0.12) {
+				const k = rand();
+				if (k < 0.05) {
+					// Something other than a book: a skull-white bust, a pot or a small globe
+					b.ball(
+						0.1,
+						['#e2d3ae', '#3b8f96', ink.gold][Math.floor(rand() * 3)],
+						a + 0.12,
+						y + 0.17,
+						0.25,
+						1
+					);
+					b.cyl(0.04, 0.08, 0.07, ink.woodDark, a + 0.12, y + 0.05, 0.25, 7);
+					a += 0.27;
+				} else if (k < 0.12) {
+					for (let i = 0; i < 4; i++)
+						b.box(0.3, 0.055, 0.22, cover(), a + 0.17, y + 0.05 + i * 0.057, 0.25, [
+							0,
+							rand() * 0.3 - 0.15,
+							0
+						]);
+					a += 0.36;
+				} else {
+					const t = 0.055 + rand() * 0.06;
+					const h = 0.27 + rand() * 0.16;
+					b.box(t - 0.008, h, 0.27, cover(), a + t / 2, y + 0.05, 0.24 + rand() * 0.03, [
+						0,
+						0,
+						k > 0.95 ? -0.16 : 0
+					]);
+					if (k > 0.55)
+						b.box(
+							t - 0.004,
+							0.025,
+							0.272,
+							k > 0.75 ? ink.gold : ink.paper,
+							a + t / 2,
+							y + 0.05 + h * 0.7,
+							0.245
+						);
+					a += t + (k > 0.95 ? 0.06 : 0);
+				}
+			}
+		}
+	};
+	/** A bookcase with its own small roof against the rain, and books on both sides. It faces +z before it is turned. */
+	const bookcase = (x: number, z: number, ry: number, w: number) =>
+		b.at(x, FLOOR, z, ry, () => {
+			shelves(w, 0);
+			// The lowest shelf on the outside is hidden by the wall.
+			b.at(0, 0, 0, Math.PI, () => shelves(w, 1));
+		});
+	bookcase(-3.55, wz, 0, 2.3);
+	bookcase(-1.1, wz, 0, 2.3);
+	bookcase(1.35, wz, 0, 2.3);
+	bookcase(wx, -2.3, quarter, 2.4);
+	bookcase(wx, 2.3, quarter, 2.4);
+	vine(b, -4.5, FLOOR + 2.4, wz + 0.68, 0.9);
+	vine(b, 0.12, FLOOR + 2.4, wz + 0.68, 1.3);
+	vine(b, wx + 0.68, FLOOR + 2.4, 3.3, 1.2);
+
+	// A notice board behind the reading corner
+	stand(b, 3.75, wz, 0, 1.7, 2.3, () => {
+		b.box(1.6, 1.05, 0.05, '#b98a55', 0, 0.95, 0.04);
+		b.at(0, 0, 0, Math.PI, () => poster(b, 1.6, 1.05, 0.95, '#2c7da3'));
+		frame(b, -0.45, 1.9, 0.05, 0, 0.5, 0.66, '#d9c08a', () =>
+			b.at(0, 0.05, 0, 0, () => portrait(b, '#8c5230', ink.leaf))
+		);
+		for (const [x, y, c, r] of [
+			[0.05, 1.5, ink.paper, 0.1],
+			[0.42, 1.55, '#f3d98b', -0.12],
+			[0.15, 1.1, '#a9dbe0', -0.06],
+			[0.55, 1.08, ink.paper, 0.14]
+		] as const) {
+			b.box(0.27, 0.32, 0.015, c, x, y, 0.075, [0, 0, r]);
+			b.ball(0.025, ink.red, x, y + 0.29, 0.09, 0);
+		}
+	});
+
+	// Ladder
+	for (const s of [-1, 1])
+		b.box(0.07, 2.45, 0.07, ink.bamboo, -0.9 + s * 0.24, FLOOR, -2.95, [-0.13, 0, 0]);
+	for (let i = 0; i < 7; i++)
+		b.box(0.46, 0.05, 0.07, ink.woodTop, -0.9, FLOOR + 0.25 + i * 0.32, -2.82 - i * 0.043);
+
+	// Rug and the long study table
+	b.box(4.7, 0.02, 2.9, '#7c2f3a', 0.3, FLOOR, -0.4);
+	b.box(4.45, 0.02, 2.65, ink.gold, 0.3, FLOOR + 0.006, -0.4);
+	b.box(4.3, 0.02, 2.5, '#a33e45', 0.3, FLOOR + 0.012, -0.4);
+	for (let i = 0; i < 9; i++)
+		for (const s of [-1, 1])
+			b.box(
+				0.18,
+				0.02,
+				0.18,
+				i % 2 ? ink.gold : '#2c7da3',
+				-1.6 + i * 0.475,
+				FLOOR + 0.018,
+				-0.4 + s * 1.05,
+				[0, Math.PI / 4, 0]
+			);
+	const pile = (x: number, y: number, z: number, n: number) => {
+		for (let i = 0; i < n; i++) {
+			const a = rand() * 0.7 - 0.35;
+			b.box(0.34, 0.065, 0.25, cover(), x, y + i * 0.068, z, [0, a, 0]);
+			b.box(0.32, 0.045, 0.252, ink.paper, x + 0.012, y + 0.01 + i * 0.068, z, [0, a, 0]);
+		}
+	};
+	const openBook = (x: number, z: number, ry: number, c: string) =>
+		b.at(x, 0, z, ry, () => {
+			b.box(0.46, 0.02, 0.32, c, 0, 0, 0);
+			for (const s of [-1, 1]) {
+				b.box(0.2, 0.035, 0.28, ink.paper, s * 0.105, 0.012, 0, [0, 0, s * 0.06]);
+				for (let i = 0; i < 4; i++)
+					b.box(0.14, 0.005, 0.012, '#a59c86', s * 0.105, 0.048, -0.09 + i * 0.055, [
+						0,
+						0,
+						s * 0.06
+					]);
+			}
+		});
+	bench(b, 0.3, -0.4, 0, 3.3, 1.15, () => {
+		for (const s of [-1, 1]) tools.lamp(b, glow, s * 0.42, 0, -0.02);
+		pile(1.38, 0, -0.28, 6);
+		pile(-1.35, 0, 0.3, 4);
+		pile(0.02, 0, 0.36, 3);
+		openBook(-0.75, -0.3, 0, ink.red);
+		openBook(0.95, 0.28, Math.PI, ink.leaf);
+		for (const [x, z, r] of [
+			[-1.15, -0.22, 0.4],
+			[1.42, 0.3, -0.3],
+			[0.42, -0.4, 0.2]
+		])
+			b.box(0.24, 0.012, 0.32, ink.paper, x, 0, z, [0, r, 0]);
+		b.cyl(0.05, 0.06, 0.09, ink.navy, -0.33, 0, -0.42, 8);
+		b.box(0.015, 0.24, 0.015, ink.paper, -0.32, 0.06, -0.42, [0, 0, -0.4]);
+		// A bowl of bananas keeps everyone going
+		b.cyl(0.18, 0.09, 0.09, '#3b8f96', 0.75, 0, -0.12, 10);
+		for (let i = 0; i < 4; i++)
+			b.ring(0.12, 0.035, ink.gold, 0.75, 0.09 + i * 0.02, -0.12, [quarter, i * 0.4, i * 1.4], 2.1);
+	});
+	const stool = (x: number, z: number, c: string) => {
+		b.cyl(0.2, 0.2, 0.07, c, x, FLOOR + 0.35, z, 12);
+		for (let i = 0; i < 4; i++)
+			b.box(
+				0.05,
+				0.36,
+				0.05,
+				ink.woodDark,
+				x + Math.sin(i * 1.57 + 0.8) * 0.15,
+				FLOOR,
+				z + Math.cos(i * 1.57 + 0.8) * 0.15
+			);
+	};
+	stool(-0.45, -1.3, ink.leaf);
+	stool(1.25, 0.5, ink.leaf);
+	stool(-0.7, 0.52, '#7c2f3a');
+
+	// Reading corner: armchair, side table, lamp, globe
+	const [rx, rz] = [3.5, -2.45];
+	b.cyl(1.25, 1.25, 0.02, '#2c6e78', rx + 0.1, FLOOR, rz + 0.45, 20);
+	b.cyl(1.1, 1.1, 0.02, '#3b8f96', rx + 0.1, FLOOR + 0.008, rz + 0.45, 20);
+	b.box(1, 0.36, 0.85, ink.orange, rx, FLOOR + 0.06, rz);
+	b.box(0.72, 0.1, 0.72, '#f7b45c', rx, FLOOR + 0.38, rz + 0.06);
+	b.box(1, 0.8, 0.24, ink.orange, rx, FLOOR + 0.3, rz - 0.4);
+	for (const s of [-1, 1]) {
+		b.box(0.2, 0.58, 0.88, '#d67f26', rx + s * 0.5, FLOOR + 0.06, rz);
+		for (const t of [-1, 1])
+			b.box(0.08, 0.08, 0.08, ink.woodDark, rx + s * 0.5, FLOOR, rz + t * 0.35);
+	}
+	for (let i = 0; i < 3; i++)
+		b.ball(0.025, '#a8601a', rx - 0.25 + i * 0.25, FLOOR + 0.82, rz - 0.27, 0);
+	b.cyl(0.03, 0.03, 1.75, ink.gold, rx + 1, FLOOR, rz - 0.6, 8);
+	b.cyl(0.18, 0.2, 0.05, ink.woodDark, rx + 1, FLOOR, rz - 0.6, 12);
+	glow.cyl(0.15, 0.3, 0.32, '#ffe0a0', rx + 1, FLOOR + 1.7, rz - 0.6, 14);
+	b.cyl(0.28, 0.28, 0.05, ink.woodTop, 2.45, FLOOR + 0.5, rz + 0.1, 12);
+	b.cyl(0.05, 0.16, 0.5, ink.woodDark, 2.45, FLOOR, rz + 0.1, 8);
+	pile(2.42, FLOOR + 0.55, rz + 0.1, 2);
+	b.cyl(0.055, 0.045, 0.1, ink.paper, 2.6, FLOOR + 0.55, rz + 0.25, 8);
+	// Globe in a wooden cradle
+	for (let i = 0; i < 3; i++)
+		b.box(
+			0.06,
+			0.55,
+			0.06,
+			ink.woodDark,
+			4.4 + Math.sin(i * 2.1) * 0.22,
+			FLOOR,
+			1.05 + Math.cos(i * 2.1) * 0.22
+		);
+	b.ring(0.42, 0.035, ink.gold, 4.4, FLOOR + 0.72, 1.05, [quarter, 0, 0]);
+	b.ball(0.36, '#2f8fb0', 4.4, FLOOR + 0.76, 1.05, 3);
+	for (const [a, e, s] of [
+		[0.4, 0.4, 0.17],
+		[1.6, 0.1, 0.2],
+		[2.9, 0.5, 0.15],
+		[4.2, 0, 0.18],
+		[5.2, 0.6, 0.14],
+		[0.9, -0.3, 0.12]
+	])
+		b.ball(
+			s,
+			ink.lime,
+			4.4 + Math.sin(a) * Math.cos(e) * 0.25,
+			FLOOR + 0.76 + Math.sin(e) * 0.25,
+			1.05 + Math.cos(a) * Math.cos(e) * 0.25,
+			1
+		);
+
+	// Card catalogue under the left window side
+	b.at(4.3, FLOOR, 2.6, -quarter, () => {
+		slab(b, 1.6, 0.08, 0.6, 0, 0.95, 0);
+		b.box(1.5, 0.95, 0.52, ink.wood, 0, 0, 0);
+		for (let r = 0; r < 4; r++)
+			for (let c = 0; c < 5; c++) {
+				b.box(0.26, 0.18, 0.03, ink.woodTop, -0.58 + c * 0.29, 0.08 + r * 0.215, 0.26);
+				b.box(0.1, 0.06, 0.02, ink.paper, -0.58 + c * 0.29, 0.17 + r * 0.215, 0.28);
+				b.ball(0.02, ink.gold, -0.58 + c * 0.29, 0.13 + r * 0.215, 0.29, 0);
+			}
+	});
+	pile(4.3, FLOOR + 1.03, 2.15, 4);
+	potted(b, 4.3, FLOOR + 1.03, 3, 0.7, '#b8434a');
+
+	// The typewriter that started it all, with everything typed so far
+	const [mx, mz] = [-0.7, 2.75];
+	bench(
+		b,
+		mx,
+		mz,
+		0,
+		1.6,
+		0.85,
+		() => {
+			b.box(0.5, 0.14, 0.36, ink.red, -0.15, 0, 0.04);
+			b.box(0.44, 0.03, 0.18, ink.dark, -0.15, 0.12, -0.07, [0.25, 0, 0]);
+			for (let r = 0; r < 3; r++)
+				for (let c = 0; c < 7; c++)
+					b.box(
+						0.035,
+						0.02,
+						0.035,
+						ink.paper,
+						-0.33 + c * 0.06,
+						0.15 + r * 0.012,
+						-0.13 + r * 0.05
+					);
+			b.cyl(0.06, 0.06, 0.6, ink.dark, -0.15, -0.1, 0.16, 8, [0, 0, quarter]);
+			b.box(0.32, 0.34, 0.015, ink.paper, -0.15, 0.22, 0.19, [0.2, 0, 0]);
+			for (let i = 0; i < 12; i++)
+				b.box(0.28, 0.024, 0.37, i % 2 ? ink.paper : '#ded2b4', 0.52, i * 0.025, 0, [
+					0,
+					rand() * 0.5 - 0.25,
+					0
+				]);
+			b.ring(0.1, 0.03, ink.gold, -0.62, 0.03, 0.15, [quarter, 0, 0], 2.1);
+		},
+		0.66
+	);
+	stool(mx - 0.15, mz - 0.75, ink.orange);
+	for (let i = 0; i < 9; i++)
+		b.box(
+			0.22,
+			0.008,
+			0.29,
+			i % 2 ? ink.paper : '#ded2b4',
+			0.5 + rand() * 1.5,
+			FLOOR + 0.004 * i,
+			2.1 + rand() * 1.5,
+			[0, rand() * 6, 0]
+		);
+	b.cyl(0.18, 0.14, 0.34, ink.steelLight, 0.5, FLOOR, 3.45, 10);
+	for (let i = 0; i < 5; i++)
+		b.ball(
+			0.07,
+			ink.paper,
+			0.42 + (i % 3) * 0.08,
+			FLOOR + 0.36 + (i % 2) * 0.05,
+			3.4 + (i % 2) * 0.1,
+			0
+		);
+
+	// Cushions and piles for the floor readers, scrolls, crates of new books
+	b.cyl(0.36, 0.38, 0.14, '#2c7da3', 2.4, FLOOR, 2.05, 14);
+	b.cyl(0.33, 0.35, 0.12, ink.gold, 3.3, FLOOR, 2.1, 14);
+	pile(2.85, FLOOR, 1.5, 6);
+	pile(3.0, FLOOR, 2.85, 5);
+	pile(-3.85, FLOOR, 1.15, 9);
+	pile(-4.0, FLOOR, 3.55, 6);
+	pile(-2.55, FLOOR, -2.75, 8);
+	crate(b, -1.95, 3.45, 0.55);
+	pile(-1.95, FLOOR + 0.55, 3.45, 3);
+	b.cyl(0.17, 0.15, 0.5, ink.woodTop, 2.35, FLOOR, -3.4, 10);
+	for (let i = 0; i < 6; i++)
+		b.cyl(
+			0.035,
+			0.035,
+			0.6,
+			ink.paper,
+			2.35 + Math.sin(i) * 0.09,
+			FLOOR + 0.2,
+			-3.4 + Math.cos(i) * 0.09,
+			6,
+			[Math.cos(i) * 0.15, 0, -Math.sin(i) * 0.15]
+		);
+	potted(b, -3.95, FLOOR, -1.05, 1.0);
+
+	const [px, pz] = [HALF_W + 0.35, HALF_D + 0.35];
+	lampPost(b, glow, px, pz, Math.PI * 1.25);
+	lampPost(b, glow, -px, pz, 2.36, 3.3);
+	lampPost(b, glow, px, -pz, -0.79, 3.3);
+	b.cyl(0.05, 0.08, 3.4, ink.bamboo, -px, 0, -pz, 7);
+	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.4, 17);
+	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.4, 15);
+
+	const y = FLOOR;
+	const reader = new Monkey(crew, { fur: '#4a3226', top: '#e2d3ae', glasses: true });
+	reader.place(rx, y, rz + 0.05).sit(0.46);
+	const book = reader.book('#b8434a');
+	const student = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
+	student.place(-0.45, y, -1.27).sit(0.42);
+	student.hang(
+		'box',
+		student.hands[1],
+		ink.paper,
+		[0.025, 0.24, 0.025],
+		[0, 0.03, 0.04],
+		[0.5, 0, 0]
+	);
+	const scholar = new Monkey(crew, {
+		fur: '#c9c2b4',
+		face: '#f09a78',
+		top: '#3b8f96',
+		glasses: true,
+		mane: '#f1ece0'
+	});
+	scholar.place(1.25, y, 0.47, Math.PI).sit(0.42);
+	const sleeper = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.gold });
+	sleeper.place(-0.7, y, 0.5, Math.PI).sit(0.42);
+	const climber = new Monkey(crew, { fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
+	climber.place(-0.9, y + 0.7, -2.6, Math.PI);
+	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
+	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
+	typist.place(mx - 0.15, y, mz - 0.73).sit(0.42);
+	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
+	small.size = 0.85;
+	small.place(2.4, y + 0.12, 2.05, 0.9).squat();
+	const smallBook = small.book(ink.gold);
+	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
+	teller.place(3.3, y + 0.1, 2.1, -0.9).squat();
+	teller.book('#27597c');
+	// One reads upside down, hanging from the big tree
+	const hanger = new Monkey(crew, { fur: '#8c5230', mane: ink.orange });
+	hanger.place(perch.x, perch.y, perch.z);
+	hanger.root.rotation.z = Math.PI;
+	hanger.body.position.y = 0.42;
+	hanger.book('#3f8a5c');
+
+	return (t: number) => {
+		reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
+		book.rotation.z = Math.sin(t * 0.5) * 0.03;
+		// Now and then a page is turned.
+		const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
+		reader.reach(1, -0.6 - turn * 0.2, -0.95 - turn * 0.35, -0.1 - turn * 0.3);
+		scholar.reach(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.15);
+		scholar.reach(0, -0.7, -1.7, 0.2);
+		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.3, 0);
+
+		const write = t % 6 < 4.2;
+		student.reach(0, -0.85, -0.6, -0.2);
+		student.reach(
+			1,
+			-0.9 + (write ? Math.sin(t * 9) * 0.05 : -0.1),
+			-0.6,
+			write ? Math.sin(t * 4) * 0.1 : 0
+		);
+		student.body.rotation.x = 0.14;
+		student.head.rotation.x = write ? 0.35 : -0.2;
+		// Asleep on the table
+		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
+		sleeper.head.rotation.set(0.35, 0, 0.5);
+		sleeper.reach(0, -1.5, -0.3, 0.2);
+		sleeper.reach(1, -1.5, -0.6, -0.2);
+
+		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
+		climber.reach(1, -1.5 - stretch * 1.1, -0.35);
+		climber.reach(0, -1.5, -0.5);
+		climber.hips[1].rotation.x = -0.7;
+		climber.knees[1].rotation.x = 0.9;
+		climber.head.rotation.x = -0.25;
+
+		const typing = t % 9 < 6.5;
+		const k = typing ? 1 : 0;
+		typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
+		typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
+		typist.head.rotation.set(
+			typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
+			typing ? 0 : Math.sin(t * 2.2) * 0.5,
+			0
+		);
+
+		small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
+		smallBook.rotation.z = Math.sin(t) * 0.05;
+		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
+		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
+	};
+}
+
+/** The monkeys around the platform, and the light that runs down the river. */
+function outdoors(crew: Troop) {
+	const thinker = new Monkey(crew, {
+		fur: '#c9c2b4',
+		face: '#f09a78',
+		top: '#7d4a6b',
+		glasses: true
+	});
+	const novel = thinker.book('#e08a35');
+	const think = stroll({
+		who: thinker,
+		round,
+		lap: 38,
+		start: 0.3,
+		arms: () => void (novel.rotation.z = 0)
+	});
+	const gardener = new Monkey(crew, {
+		fur: '#5e3d2a',
+		bib: '#3b8f96',
+		top: ink.red,
+		cap: ink.bamboo,
+		hard: true
+	});
+	gardener.place(-2.5, 0, 6.4, 1.4);
+	gardener.hang('box', gardener.hands[1], ink.steelLight, [0.2, 0.22, 0.32], [0, -0.1, 0.1]);
+	const glints = Array.from({ length: 30 }, () =>
+		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
+	);
+	const flow = new Track(river);
+
+	return (t: number, lit: number) => {
+		think(t);
+		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
+		gardener.reach(1, -0.9, -0.4);
+		gardener.reach(0, -0.2, -0.3);
+		gardener.head.rotation.x = 0.25;
+		glints.forEach((g, i) => {
+			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);
+			g.position.x += Math.sin(i * 2.4) * 0.3;
+			g.position.y = 0.046;
+			g.scale.setScalar(lit);
+		});
+	};
+}
+
+export const library: Island = {
+	id: 'library',
+	name: 'Library',
+	paint: '#0d6b52',
+	at,
+	signs: [
+		[0.6, 8.1, 0],
+		[9.4, 0, Math.PI / 2],
+		[-9.25, -4.2, -Math.PI / 2 - 0.28],
+		// Beside the dock
+		[3.3, -8.1, Math.PI]
+	],
+	pools: [
+		[4.9, 3.9, 4],
+		[-4.9, 3.9, 4],
+		[0.3, -0.4, 6.5],
+		[4.4, -2.9, 2.6]
+	],
+	benches: {},
+	land: ({ land, glow, water }) => landscape(land, glow, water),
+	furnish({ room, glow }, crew) {
+		const acts = [furnish({ b: room, glow }, crew), outdoors(crew)];
+		return (t, lit) => acts.forEach((act) => act(t, lit));
+	}
+};
