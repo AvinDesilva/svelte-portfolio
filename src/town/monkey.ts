@@ -1,5 +1,6 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
 import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
+import { BUTTON } from './clothes';
 import { MOUTH, onFace, SKULL } from './face';
 
 export interface Look {
@@ -119,9 +120,15 @@ export class Monkey extends Creature {
 		this.hang('bead', this.body, bib ?? fur, [0.27, 0.13, 0.24], [0, -0.03, 0]);
 		if (bib) {
 			this.hang('waist', this.clothes, bib, [1, 1, 0.88], [0, -COLLAR, 0]);
-			this.hang('box', this.body, bib, [0.26, 0.15, 0.05], [0, 0.16, 0.218]);
+			this.hang('bib', this.clothes, bib, [1, 1, 0.88], [0, -COLLAR, 0]);
 			for (const s of [-1, 1])
-				this.hang('box', this.body, bib, [0.05, 0.16, 0.45], [s * 0.13, 0.24, 0]);
+				this.hang(
+					'bead',
+					this.clothes,
+					'#f0bf45',
+					[0.018, 0.018, 0.012],
+					[s * BUTTON.x, BUTTON.y - COLLAR, (BUTTON.z + 0.012) * 0.88]
+				);
 		} else if (!top) this.hang('dot', this.body, face, [0.18, 0.15, 0.108], [0, 0.1, 0.168]);
 
 		// A big head: heart-shaped face in one piece, open smile and very large round ears

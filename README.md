@@ -20,6 +20,7 @@ npm run budget   # weigh the islands and animals
 | `src/town/map.ts`                                                          | Where the islands, bridges and shared walking rounds are.                                      |
 | `src/town/crowd.ts`                                                        | Draws all animals together. `Creature` is what every animal is built on.                       |
 | `src/town/banana.ts`                                                       | The shape of a banana, for animals (`who.banana`) and for the islands (`b.banana`).            |
+| `src/town/clothes.ts`                                                      | Shirts, sleeves and dungarees, each following the shape of the chest.                          |
 | `src/town/props.ts`                                                        | Bigger things that animals hold: the toolbox and the watering can.                             |
 | `src/town/ease.ts`                                                         | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.   |
 | `src/town/monkey.ts`, `pelican.ts`                                         | The animals. `rider.ts` is the macaw in the corner with its own small picture.                 |

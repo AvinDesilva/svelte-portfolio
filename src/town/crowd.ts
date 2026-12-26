@@ -25,6 +25,7 @@ import {
 	type Camera
 } from 'three';
 import { bananaShape, ENDS, PEEL } from './banana';
+import { bib, shirt, sleeve, waist } from './clothes';
 import { faceShape, mouthShape } from './face';
 
 /** Length of a monkey's upper arm, and of its lower one. */
@@ -40,10 +41,6 @@ const tail = (parts: number, points: [number, number][]) =>
 		0.042,
 		5
 	);
-
-/** Something round, by how wide it is at each height. Listed from the top down. */
-const lathe = (sides: number, outline: [wide: number, high: number][]) =>
-	new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)).reverse(), sides);
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
@@ -76,40 +73,10 @@ const shapes = {
 	dome: () => new SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
 	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
 	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
-	/** A shirt with a collar and a loose hem. */
-	shirt: () =>
-		lathe(16, [
-			[0.13, 0.33],
-			[0.165, 0.35],
-			[0.19, 0.325],
-			[0.178, 0.3],
-			[0.226, 0.262],
-			[0.262, 0.12],
-			[0.3, -0.03],
-			[0.322, -0.085],
-			[0.3, -0.095],
-			[0.27, -0.05]
-		]),
-	/** The seat of dungarees, all around and just outside a shirt. */
-	waist: () =>
-		lathe(16, [
-			[0.25, 0.115],
-			[0.284, 0.11],
-			[0.322, -0.03],
-			[0.345, -0.1],
-			[0.27, -0.11]
-		]),
-	/** A short sleeve, wide and open at the end, so the arm comes out of it. */
-	sleeve: () =>
-		lathe(12, [
-			[0, 0.075],
-			[0.05, 0.06],
-			[0.076, 0.01],
-			[0.086, -0.1],
-			[0.108, -0.23],
-			[0.096, -0.24],
-			[0.066, -0.17]
-		]),
+	shirt,
+	sleeve,
+	waist,
+	bib,
 	/** Half an arm, from one joint to the next, with ends as round as it is thick. */
 	arm: () => new CapsuleGeometry(0.05, ARM, 3, 8).translate(0, -ARM / 2, 0),
 	box: () => new BoxGeometry(1, 1, 1),
