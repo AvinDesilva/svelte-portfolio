@@ -2,6 +2,7 @@ import { Vector3, type CatmullRomCurve3 } from 'three';
 import type { Troop } from './crowd';
 import { smooth } from './ease';
 import { ink } from './kit';
+import type { Foresee } from './life';
 import { floorAt, ground, loads, rounds } from './map';
 import { Monkey, PACE } from './monkey';
 
@@ -49,16 +50,27 @@ export function stroll(w: Walker, height = floorAt) {
 	/** How much of the round one unit of `stride` is. */
 	const ahead = PACE / w.round.getLength();
 	const p = new Vector3();
-	return (t: number) => {
+	/** Puts `p` where it is at time `t`, and returns what its feet do and which way it faces. */
+	const find = (t: number) => {
 		const even = t * rate + w.start * 20;
 		const step = w.uneven?.(even) ?? even;
 		const facing = track.at((w.start + t / w.lap + (step - even) * ahead + 1) % 1, p);
+		return { even, step, facing };
+	};
+	const act = (t: number) => {
+		const { even, step, facing } = find(t);
 		w.who.place(p.x, height(p.x, p.z), p.z, facing);
 		w.who.stride(step);
 		w.who.head.rotation.x = -0.08;
 		w.arms(w.who, step, p.x, even);
 		w.carry?.(t, p.x);
 	};
+	/** Where it is at any time, before it steps aside for anyone. */
+	const where = (t: number) => {
+		const { facing } = find(t);
+		return { x: p.x, z: p.z, facing };
+	};
+	return Object.assign(act, { where });
 }
 
 /** Length of the walking stick below the hand. */
@@ -225,11 +237,13 @@ export function travellers(crew: Troop) {
 		{ who: stroller, round: rounds.both, lap: 107, start: 0.9, arms: free }
 	];
 	const acts = walkers.map((w) => stroll(w, ground));
-	return (t: number) => {
+	const foresee: Foresee = (t) => acts.map((act) => act.where(t));
+	const walk = (t: number) => {
 		for (const act of acts) act(t);
 		makeWay(walkers);
 		// The bridges carry them where they are now, so on the next frame everyone stands on the planks as they hang.
 		loads.clear();
 		for (const w of walkers) loads.add(w.who.root.position);
 	};
+	return Object.assign(walk, { foresee });
 }

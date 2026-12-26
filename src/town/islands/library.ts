@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import type { Troop } from '../crowd';
-import { spell } from '../ease';
+import { smooth, spell } from '../ease';
 import {
 	bench,
 	crate,
@@ -15,6 +15,7 @@ import {
 } from '../furniture';
 import { ink, seeded, type Batch } from '../kit';
 import { jungle, lawn, ribbon, rock, room, sand } from '../land';
+import { Life } from '../life';
 import { loop, places } from '../map';
 import { Monkey } from '../monkey';
 import { banana, fern, greatTree, mushrooms, potted, vine } from '../plants';
@@ -22,7 +23,7 @@ import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
 import { rootedAt } from '../roots';
 import { bookTool, Spot, Tool, type Trail } from '../spots';
 import { wateringCan } from '../props';
-import { Track, stroll } from '../walkers';
+import { Track } from '../walkers';
 import { pour, spray, type Fall } from '../water';
 import type { Island } from '.';
 
@@ -37,7 +38,7 @@ const dock = { x: -1.2, from: -6.4, to: -11, wide: 2 };
 /** Where the pelican lands. */
 export const landing = new Vector3(dock.x + 0.4, 0.2, dock.to + 0.25).add(at);
 
-/** The round of the monkey who reads while it walks. */
+/** The sandy path around the room. */
 const round = loop([
 	[3.3, 0.1],
 	[5, -0.5],
@@ -265,7 +266,7 @@ const covers = [
 ];
 
 /** What stands in the library, and what its monkeys do there. */
-function furnish(room: Room, crew: Troop) {
+function furnish(room: Room, crew: Troop, life: Life) {
 	const { b, glow } = room;
 	platform(room, {
 		floor: ['#9c6540', '#8d5836', '#a87049', '#94603c'],
@@ -486,7 +487,9 @@ function furnish(room: Room, crew: Troop) {
 			1.05 + Math.cos(i * 2.1) * 0.22
 		);
 	b.ring(0.42, 0.035, ink.gold, 4.4, FLOOR + 0.72, 1.05, [quarter, 0, 0]);
-	b.ball(0.36, '#2f8fb0', 4.4, FLOOR + 0.76, 1.05, 3);
+	// It turns when someone gives it a push.
+	const globe = crew.loose('skull', '#2f8fb0', [0.36, 0.36, 0.36]);
+	globe.position.set(4.4, FLOOR + 0.76, 1.05);
 	for (const [a, e, s] of [
 		[0.4, 0.4, 0.17],
 		[1.6, 0.1, 0.2],
@@ -495,14 +498,14 @@ function furnish(room: Room, crew: Troop) {
 		[5.2, 0.6, 0.14],
 		[0.9, -0.3, 0.12]
 	])
-		b.ball(
-			s,
+		crew.hang(
+			'ball',
+			globe,
 			ink.lime,
-			4.4 + Math.sin(a) * Math.cos(e) * 0.25,
-			FLOOR + 0.76 + Math.sin(e) * 0.25,
-			1.05 + Math.cos(a) * Math.cos(e) * 0.25,
-			1
+			[s, s, s],
+			[Math.sin(a) * Math.cos(e) * 0.25, Math.sin(e) * 0.25, Math.cos(a) * Math.cos(e) * 0.25]
 		);
+	const spin = { speed: 0, then: 0 };
 
 	// Card catalogue under the left window side
 	b.at(4.3, FLOOR, 2.6, -quarter, () => {
@@ -519,7 +522,7 @@ function furnish(room: Room, crew: Troop) {
 	potted(b, 4.3, FLOOR + 1.03, 3, 0.7, '#b8434a');
 
 	// The typewriter that started it all, with everything typed so far
-	const [mx, mz] = [-0.7, 2.75];
+	const [mx, mz] = [-0.7, 3.1];
 	bench(
 		b,
 		mx,
@@ -577,8 +580,8 @@ function furnish(room: Room, crew: Troop) {
 		);
 
 	// Cushions and piles for the floor readers, scrolls, crates of new books
-	b.cyl(0.36, 0.38, 0.14, '#2c7da3', 2.4, FLOOR, 2.05, 14);
-	b.cyl(0.33, 0.35, 0.12, ink.gold, 3.3, FLOOR, 2.1, 14);
+	b.cyl(0.36, 0.38, 0.14, '#2c7da3', 2.05, FLOOR, 2.05, 14);
+	b.cyl(0.33, 0.35, 0.12, ink.gold, 3.4, FLOOR, 2.1, 14);
 	pile(2.85, FLOOR, 1.5, 6);
 	pile(3.0, FLOOR, 2.85, 5);
 	pile(-3.85, FLOOR, 1.15, 9);
@@ -626,6 +629,12 @@ function furnish(room: Room, crew: Troop) {
 	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
 	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
 	small.size = 0.85;
+	const thinker = new Monkey(crew, {
+		fur: '#c9c2b4',
+		face: '#f09a78',
+		top: '#7d4a6b',
+		glasses: true
+	});
 	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
 	// One reads upside down, hanging from the big tree
 	const hanger = new Monkey(crew, { fur: '#8c5230', mane: ink.orange });
@@ -636,11 +645,14 @@ function furnish(room: Room, crew: Troop) {
 	hanger.book('#3f8a5c');
 
 	const novel = bookTool(crew, '#b8434a', 2.42, y + 0.71, rz + 0.1);
-	new Spot(crew, {
+	const armchairSpot = new Spot(crew, {
 		name: 'armchair',
 		at: [rx, y, rz + 0.24],
 		facing: 0,
 		door: 'armchair',
+		ask: 'byArmchair',
+		next: ['nap on the table', 'reading at the bookcase'],
+		fills: 'rest',
 		tool: novel,
 		settle(who) {
 			who.sit(0.46).holdBook();
@@ -652,15 +664,18 @@ function furnish(room: Room, crew: Troop) {
 			const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
 			who.grab(1, 0.24 - turn * 0.34, 0.05 + turn * 0.14, 0.5 - turn * 0.06);
 		}
-	}).take(reader);
+	});
 
 	const quill = new Tool(crew, 'hand', [-0.12, y + 0.76, -0.75], [1.07, 0.3, 0]);
 	crew.hang('box', quill.node, ink.paper, [0.025, 0.24, 0.025], [0, 0.03, 0.04], [0.5, 0, 0]);
-	new Spot(crew, {
+	const deskSpot = new Spot(crew, {
 		name: 'writing',
 		at: [-0.45, y, -1.27],
 		facing: 0,
 		door: 'writing',
+		ask: 'byWriting',
+		next: ['typewriter', 'looking for a book'],
+		fills: 'make',
 		tool: quill,
 		settle(who) {
 			who.sit(0.42);
@@ -678,13 +693,16 @@ function furnish(room: Room, crew: Troop) {
 			who.look(0, 0, 0.6 - write * 0.9);
 			who.head.rotation.x = write * 0.3 - 0.03;
 		}
-	}).take(student);
+	});
 
-	new Spot(crew, {
+	const studySpot = new Spot(crew, {
 		name: 'studying',
 		at: [1.25, y, 0.47],
 		facing: Math.PI,
 		door: 'studying',
+		ask: 'byStudying',
+		next: ['writing', 'globe'],
+		fills: 'learn',
 		settle(who) {
 			who.sit(0.42);
 		},
@@ -693,13 +711,15 @@ function furnish(room: Room, crew: Troop) {
 			who.work(0, -0.7, -1.7, 0.2);
 			who.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.17, 0);
 		}
-	}).take(scholar);
+	});
 
-	new Spot(crew, {
+	const napSpot = new Spot(crew, {
 		name: 'nap on the table',
 		at: [-0.7, y, 0.5],
 		facing: Math.PI,
 		door: 'nap',
+		next: ['looking for a book'],
+		fills: 'rest',
 		settle(who) {
 			who.sit(0.42);
 		},
@@ -710,13 +730,16 @@ function furnish(room: Room, crew: Troop) {
 			who.work(0, -1.5, -0.3, 0.2);
 			who.work(1, -1.5, -0.6, -0.2);
 		}
-	}).take(sleeper);
+	});
 
-	new Spot(crew, {
+	const typewriterSpot = new Spot(crew, {
 		name: 'typewriter',
 		at: [mx - 0.15, y, mz - 0.73],
 		facing: 0,
 		door: 'typewriter',
+		ask: 'byTypewriter',
+		next: ['sorting pages'],
+		fills: 'make',
 		settle(who) {
 			who.sit(0.42);
 		},
@@ -732,14 +755,18 @@ function furnish(room: Room, crew: Troop) {
 				0
 			);
 		}
-	}).take(typist);
+	});
 
-	const picture = bookTool(crew, ink.gold, 1.95, y + 0.02, 2.55);
-	new Spot(crew, {
+	const picture = bookTool(crew, ink.gold, 2.3, y + 0.02, 2.85);
+	const listeningSpot = new Spot(crew, {
 		name: 'listening cushion',
-		at: [2.4, y + 0.12, 2.05],
+		at: [2.05, y + 0.12, 2.05],
 		facing: 0.9,
 		door: 'listening',
+		ask: 'byListening',
+		swivel: 1.4,
+		next: ['globe', 'looking for a book'],
+		fills: 'play',
 		tool: picture,
 		settle(who) {
 			who.squat().holdBook();
@@ -750,13 +777,17 @@ function furnish(room: Room, crew: Troop) {
 			who.head.rotation.y = Math.sin(t * 0.9) * 0.22;
 			picture.node.rotation.z = Math.sin(t) * 0.05;
 		}
-	}).take(small);
+	});
 
-	new Spot(crew, {
+	const storySpot = new Spot(crew, {
 		name: 'story cushion',
-		at: [3.3, y + 0.1, 2.1],
+		at: [3.4, y + 0.1, 2.1],
 		facing: -0.9,
 		door: 'story',
+		ask: 'southEast',
+		swivel: 1.4,
+		next: ['armchair', 'reading at the bookcase'],
+		fills: 'play',
 		tool: bookTool(crew, '#27597c', 3.7, y + 0.02, 1.7),
 		settle(who) {
 			who.squat().holdBook();
@@ -766,9 +797,108 @@ function furnish(room: Room, crew: Troop) {
 			who.look(Math.max(0, Math.sin(t * 7) * Math.sin(t * 2.3)) * 0.7, 0, 0.3);
 			who.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.14, 0);
 		}
-	}).take(teller);
+	});
 
-	return (t: number) => {
+	const globeSpot = new Spot(crew, {
+		name: 'globe',
+		at: [3.75, y, 0.35],
+		facing: 0.75,
+		door: 'globe',
+		ask: 'byGlobe',
+		next: ['looking for a book', 'studying'],
+		fills: 'learn',
+		act(who, t) {
+			// A push now and then, and in between it watches the world go round
+			const at = t % 5;
+			const push = smooth(at / 0.35) * (1 - smooth((at - 0.5) / 0.5));
+			who.grab(1, 0.34 - push * 0.5, 0.24, 0.42);
+			if (at > 0.3 && at < 0.45) spin.speed = 5;
+			who.head.rotation.set(0.12, Math.sin(t * 0.7) * 0.1, Math.sin(t * 0.4) * 0.06);
+			who.look(push * 0.4, 0, 0.3 + push * 0.4);
+		}
+	});
+
+	const tale = bookTool(crew, '#e08a35', 0.62, y + 0.02, -2.85);
+	const shelfSpot = new Spot(crew, {
+		name: 'reading at the bookcase',
+		at: [1.35, y, -2.7],
+		facing: Math.PI,
+		door: 'shelf',
+		ask: 'byShelf',
+		next: ['armchair', 'studying'],
+		fills: 'learn',
+		tool: tale,
+		settle: (who) => who.holdBook(),
+		act(who, t) {
+			const turn = spell(t, 8, 0.5, 0.5);
+			who.grab(1, 0.24 - turn * 0.34, 0.05 + turn * 0.14, 0.5 - turn * 0.06);
+			// Looks up at the shelves between two pages
+			const up = spell(t + 3, 11, 2.5);
+			who.head.rotation.set(0.22 - up * 0.5, Math.sin(t * 0.6) * (0.08 + up * 0.2), 0);
+			who.look(0, 0, up * 0.6);
+		}
+	});
+	const searchSpot = new Spot(crew, {
+		name: 'looking for a book',
+		at: [-3.35, y, -2.7],
+		facing: Math.PI,
+		door: 'search',
+		ask: 'bySearch',
+		next: ['armchair', 'studying', 'listening cushion'],
+		fills: 'learn',
+		act(who, t) {
+			// The finger goes along one shelf and then the next
+			const along = Math.sin(t * 0.55);
+			const high = Math.sin(t * 0.21) * 0.24;
+			who.grab(1, 0.12 + along * 0.26, 0.38 + high, 0.5);
+			who.head.rotation.set(-0.14 - high * 0.5, along * -0.28, 0);
+			who.look(0, 0, 0.35);
+		}
+	});
+
+	const page = new Tool(crew, 'hand', [1.45, y + 0.05, 3.15], [quarter, 0, 0.5]);
+	crew.hang('box', page.node, ink.paper, [0.2, 0.27, 0.012], [0, -0.02, 0.1]);
+	const pagesSpot = new Spot(crew, {
+		name: 'sorting pages',
+		at: [0.95, y, 3.05],
+		facing: 1.3,
+		door: 'sorting',
+		ask: 'bySorting',
+		swivel: 1.4,
+		next: ['typewriter', 'writing'],
+		fills: 'play',
+		tool: page,
+		settle(who) {
+			who.squat();
+		},
+		act(who, t) {
+			// Holds a page up to the light, and turns it over
+			const up = spell(t, 7, 3.5);
+			who.grab(1, 0.26, 0 + up * 0.32, 0.46);
+			who.level(1);
+			page.node.rotation.y = Math.sin(t * 0.9) * 0.5 * up;
+			who.head.rotation.set(0.25 - up * 0.3, -0.12 * up, 0);
+			who.look(0, 0, up * 0.7);
+		}
+	});
+	life
+		.add(reader, armchairSpot, [globeSpot, shelfSpot])
+		.add(student, deskSpot, [searchSpot, pagesSpot])
+		.add(scholar, studySpot, [shelfSpot, deskSpot])
+		.add(sleeper, napSpot, [armchairSpot])
+		.add(typist, typewriterSpot, [pagesSpot, deskSpot])
+		.add(small, listeningSpot, [globeSpot, pagesSpot])
+		.add(teller, storySpot, [armchairSpot, typewriterSpot])
+		.add(thinker, shelfSpot, [studySpot, globeSpot]);
+	// The one on the ladder is higher up, so there is a bit more room behind it.
+	life.fixtures.push({ x: -0.9, z: -2.6, facing: Math.PI, apart: 0.72 });
+
+	return (t: number, lit: number) => {
+		const dt = Math.min(0.1, Math.max(0, t - spin.then));
+		spin.then = t;
+		spin.speed *= Math.exp(-dt * 0.8);
+		globe.rotation.y += spin.speed * dt;
+		globe.scale.setScalar(Math.max(0.0001, lit));
 		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
 		climber.work(1, -1.75 - stretch * 0.6, -0.35);
 		climber.work(0, -1.5, -0.5);
@@ -780,21 +910,7 @@ function furnish(room: Room, crew: Troop) {
 }
 
 /** The monkeys around the platform, and the light that runs down the river. */
-function outdoors(crew: Troop) {
-	const thinker = new Monkey(crew, {
-		fur: '#c9c2b4',
-		face: '#f09a78',
-		top: '#7d4a6b',
-		glasses: true
-	});
-	const novel = thinker.book('#e08a35');
-	const think = stroll({
-		who: thinker,
-		round,
-		lap: 66,
-		start: 0.3,
-		arms: () => void (novel.rotation.z = 0)
-	});
+function outdoors(crew: Troop, life: Life) {
 	const gardener = new Monkey(crew, {
 		fur: '#5e3d2a',
 		bib: '#3b8f96',
@@ -805,11 +921,13 @@ function outdoors(crew: Troop) {
 	const can = new Tool(crew, 'hand', [-3.1, 0.47, 6.1], [0, 0.6, 0]);
 	const water = wateringCan(crew, can.node, can.loose);
 	const grip = new Vector3(0.23, 0.24, 0.5);
-	new Spot(crew, {
+	const gardenSpot = new Spot(crew, {
 		name: 'banana garden',
 		at: [-2.5, 0, 6.4],
 		facing: 1.4,
-		door: 'garden',
+		door: 'watering',
+		next: ['armchair', 'nap on the table'],
+		fills: 'make',
 		tool: can,
 		act(who, t) {
 			who.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;
@@ -820,7 +938,8 @@ function outdoors(crew: Troop) {
 			who.reach(0, 0.35, -1.9);
 			who.head.rotation.x = 0.25;
 		}
-	}).take(gardener);
+	});
+	life.add(gardener, gardenSpot);
 	const glints = Array.from({ length: 30 }, () =>
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
@@ -828,7 +947,6 @@ function outdoors(crew: Troop) {
 	const splashes = [spray(crew, waterfall, 26, 0, 1), spray(crew, spring, 8, 9, 0.6)];
 
 	return (t: number, lit: number) => {
-		think(t);
 		glints.forEach((g, i) => {
 			g.rotation.y = flow.at((i / glints.length + t * 0.045) % 1, g.position);
 			g.position.x += Math.sin(i * 2.4) * 0.26;
@@ -846,47 +964,82 @@ function outdoors(crew: Troop) {
 const trail: Trail = {
 	points: {
 		westGate: [-5, 0],
-		westRoom: [-2.7, 0],
-		northWest: [-2.7, -1.95],
-		southWest: [-2.75, 1.4],
-		southGate: [-2.95, 4.05],
-		southRoom: [-2.95, 2.6],
-		typewriter: [-1.75, 1.7],
-		nap: [-0.7, 1.4],
-		studying: [1.25, 1.4],
-		southEast: [2.35, 1],
+		northWest: [-2.2, -1.8],
+		west: [-2.15, 0],
+		southWest: [-2.05, 1.44],
+		southEast: [2.35, 1.05],
 		eastRoom: [2.55, -0.5],
-		northEast: [2.45, -1.3],
-		writing: [-0.45, -1.95],
-		tableNorth: [1.6, -1.95],
-		armchair: [3.5, -1.2],
-		eastGate: [5, -0.5],
-		listening: [1.65, 2.1],
-		story: [3.5, 0.75],
-		bridgeOut: [-7.5, 0],
-		bridgeBack: [-7, 4.9],
-		west: [-6.2, -0.4],
+		northEast: [2.45, -1.35],
+		tableNorth: [1.5, -1.8],
+		pages: [0.85, 2.1],
+		southRoom: [-2.9, 2.6],
+		southGate: [-2.95, 4.05],
+		south: [-2.9, 5.1],
+		garden: [-2.95, 5.6],
+		outWest: [-6.2, -0.4],
 		outNorthWest: [-6.05, -4.85],
 		beforeRoots: [-4.9, -4.8],
 		overRoots: [-4.4, -4.65],
 		behindShelves: [-3.8, -4.75],
 		dock: [-1.2, -4.95],
+		eastGate: [5, -0.5],
 		east: [5.75, -0.5],
-		south: [-2.9, 5.1],
-		garden: [-2.95, 5.6]
+		bridgeOut: [-7.5, 0],
+		bridgeBack: [-7, 4.9],
+		// Where the spots are entered
+		armchair: [3.5, -1.1],
+		writing: [0, -1.9],
+		studying: [1.25, 1.42],
+		nap: [-0.3, 1.43],
+		typewriter: [-1.6, 1.6],
+		listening: [1.2, 2],
+		story: [3.2, 1.1],
+		globe: [3.75, 0.35],
+		shelf: [1.35, -2.7],
+		search: [-3.35, -2.7],
+		sorting: [0.95, 3.05],
+		watering: [-2.5, 6.4],
+		// Where someone stands who asks for one
+		byArmchair: [2.5, -0.91],
+		byWriting: [-1.75, -0.67],
+		byStudying: [2.4, -0.33],
+		byTypewriter: [0.3, 2.35],
+		byListening: [2, 1.02],
+		byGlobe: [4.5, -0.45],
+		byShelf: [0.15, -2.7],
+		bySearch: [-1.85, -2.45],
+		bySorting: [0.9, 1.95]
 	},
 	ways: [
-		['bridgeOut', 'west', 'westGate', 'westRoom'],
-		['northWest', 'westRoom', 'southWest', 'southRoom', 'southGate', 'south', 'garden'],
+		['bridgeOut', 'outWest', 'westGate', 'west'],
+		['westGate', 'southWest'],
+		['northWest', 'west', 'southWest', 'southRoom', 'southGate', 'south', 'garden', 'watering'],
+		['southGate', 'watering'],
 		['northWest', 'writing', 'tableNorth', 'northEast', 'eastRoom', 'southEast'],
 		['southWest', 'nap', 'studying', 'southEast'],
-		['southWest', 'typewriter'],
-		['studying', 'listening'],
-		['southEast', 'story'],
-		['northEast', 'armchair'],
-		['eastRoom', 'eastGate', 'east'],
-		['west', 'outNorthWest', 'beforeRoots', 'overRoots', 'behindShelves', 'dock'],
-		['south', 'bridgeBack']
+		['outWest', 'outNorthWest', 'beforeRoots', 'overRoots', 'behindShelves', 'dock'],
+		['south', 'bridgeBack'],
+		// Short cuts, so nobody takes a detour within the room
+		['eastRoom', 'armchair', 'eastGate', 'east'],
+		['northEast', 'armchair', 'globe', 'eastRoom', 'eastGate'],
+		['globe', 'story'],
+		['globe', 'southEast'],
+		['studying', 'pages', 'listening', 'studying'],
+		['pages', 'sorting', 'listening'],
+		['west', 'typewriter', 'southWest'],
+		['southRoom', 'typewriter', 'nap'],
+		['tableNorth', 'shelf', 'writing'],
+		['northWest', 'search'],
+		['eastRoom', 'byArmchair', 'northEast'],
+		['globe', 'byGlobe', 'armchair', 'byArmchair', 'shelf'],
+		['eastGate', 'byGlobe', 'eastRoom', 'byStudying', 'southEast', 'byListening', 'studying'],
+		['globe', 'byStudying', 'story'],
+		['eastRoom', 'byListening', 'listening'],
+		['west', 'byWriting', 'northWest', 'bySearch', 'writing', 'byShelf', 'shelf'],
+		['northWest', 'byShelf', 'tableNorth'],
+		['nap', 'byTypewriter', 'pages', 'bySorting', 'listening'],
+		['nap', 'bySorting', 'studying'],
+		['sorting', 'byTypewriter', 'west']
 	]
 };
 
@@ -912,7 +1065,8 @@ export const library: Island = {
 	trail,
 	land: ({ land, glow, water }) => landscape(land, glow, water),
 	furnish({ room, glow }, crew) {
-		const acts = [furnish({ b: room, glow }, crew), outdoors(crew)];
+		const life = new Life(crew, at, trail, 12);
+		const acts = [furnish({ b: room, glow }, crew, life), outdoors(crew, life)];
 		return (t, lit) => acts.forEach((act) => act(t, lit));
 	}
 };

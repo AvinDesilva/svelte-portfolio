@@ -320,6 +320,8 @@ export async function createTown(o: Options) {
 	// Whoever goes from island to island is always drawn.
 	const roamers = crowd.add(new Troop());
 	const walk = travellers(roamers);
+	// Whoever lives on an island looks out for those who walk through.
+	crowd.meet(walk.foresee);
 	const deliver = pelican(roamers, landing);
 	const { canoe, paddle } = paddler(roamers);
 	const envelope = balloon(new Batch()).build(looks.balloon, false);

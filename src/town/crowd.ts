@@ -28,6 +28,7 @@ import { bananaShape, ENDS, PEEL } from './banana';
 import { bib, shirt, sleeve, waist } from './clothes';
 import { cap, hardHat } from './hats';
 import { faceShape, mouthShape } from './face';
+import type { Foresee, Life } from './life';
 import type { Spot } from './spots';
 
 /** Length of a monkey's upper arm, and of its lower one. */
@@ -161,6 +162,8 @@ export class Troop {
 	hung: [Part, Hung][] = [];
 	/** Places where any animal of this troop can do something. */
 	spots: Spot[] = [];
+	/** What its animals decide to do, if they do. */
+	life?: Life;
 	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */
 	act: (t: number, lit: number) => void = () => {};
 
@@ -269,6 +272,11 @@ export class Crowd {
 		return troop;
 	}
 
+	/** Tells everyone who lives on an island where the walkers will be. */
+	meet(foresee: Foresee) {
+		for (const one of this.troops) one.life?.meet(foresee);
+	}
+
 	build(material: Material) {
 		const out = new Group();
 		const special: Partial<Record<Part, Material>> = {
@@ -312,12 +320,15 @@ export class Crowd {
 		this.view.setFromProjectionMatrix(
 			this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
 		);
+		// Life goes on where nobody looks. It costs next to nothing.
+		for (const one of this.troops) one.life?.think(t);
 		const shown = this.troops.filter((one) => one.seen(this.view));
 		if (shown.length !== this.shown.length || shown.some((one, i) => one !== this.shown[i]))
 			this.gather(shown);
 		for (const one of shown) {
 			one.act(t, lit);
-			for (const spot of one.spots) spot.move(t);
+			for (const spot of one.spots) spot.move(t, lit);
+			one.life?.move(t);
 			one.animals.forEach((a, i) => a.idle?.(t, i));
 			one.node.updateMatrixWorld(true);
 		}
