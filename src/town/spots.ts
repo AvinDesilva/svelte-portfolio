@@ -6,6 +6,9 @@ import { openBook } from './props';
 import { SIZE, type Monkey, type Stance } from './monkey';
 import type { Mime } from './talk';
 
+/** How far arms go out over a rim in a second, as a part of the whole way. */
+const OUT = 1.4;
+
 /** How high to jump from one place to another: not at all if they are the same. */
 export const leap = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.z - b.z) > 0.15 ? 0.34 : 0;
@@ -113,7 +116,12 @@ export interface Job {
 	/** Sits down and puts on an expression: whatever stays the same all the time. */
 	settle?: (who: Monkey) => void;
 	/** One moment of the work. It may change only the monkey and the tool. */
-	act?: (who: Monkey, t: number) => void;
+	act?: (who: Monkey, t: number, out: number) => void;
+	/**
+	 * What it works at has a rim that the arms have to go over. They go out once whoever comes has settled in, and
+	 * back before it leaves or talks. The third number that `act` gets says how far out they are, from 0 to 1.
+	 */
+	rim?: boolean;
 }
 
 /** A place where one monkey at a time does something. */
@@ -131,6 +139,9 @@ export class Spot {
 	stands = true;
 	/** Set by whoever adds to the pose of the work, which then starts afresh. */
 	mixed = false;
+	/** Set to take the arms back, and how far they are out, from 0 to 1. */
+	back = false;
+	out = 1;
 	private last = 0;
 
 	constructor(
@@ -145,6 +156,8 @@ export class Spot {
 		if (this.who) throw new Error(`${this.job.name} is taken`);
 		this.who = who;
 		this.rest = this.rested = 0;
+		this.back = false;
+		this.out = over ? 0 : 1;
 		this.over = over;
 		this.since = t;
 		this.from = over ? who.stance() : null;
@@ -188,7 +201,13 @@ export class Spot {
 		const step = t - this.last;
 		this.last = t;
 		if (step > 0 && step < 0.5) this.rested += step * this.rest;
-		job.act?.(who, t - this.rested);
+		if (job.rim) {
+			// First it settles in, and then the arms go out
+			const to = this.back || t < this.since + this.over ? 0 : 1;
+			const far = step > 0.5 ? 1 : Math.max(0, step) * OUT;
+			this.out += Math.max(-far, Math.min(far, to - this.out));
+		}
+		job.act?.(who, t - this.rested, smooth(this.out));
 		if (!from) return;
 		const k = (t - this.since) / this.over;
 		if (k >= 1) this.from = null;

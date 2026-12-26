@@ -88,6 +88,9 @@ const firm = (batch, { Box3, Triangle, Vector3 }) =>
 		return Object.assign(new Triangle(...corners), { box: new Box3().setFromPoints(corners) });
 	});
 
+/** Makes everyone as big as they are drawn. */
+const grow = ({ animals }) => animals.forEach((one) => one.root.scale.setScalar(one.size));
+
 /** Whether two stances are the same, number by number. */
 const like = (a, b) => {
 	const flat = (s) => [
@@ -124,6 +127,7 @@ try {
 		const crew = new Troop(island.at, 10);
 		island.land(parts);
 		island.furnish(parts, crew);
+		grow(crew);
 
 		// The ways
 		const river = new Color(ink.river);
@@ -235,11 +239,11 @@ try {
 					before.leave();
 					const stood = who.stand().place(0, 0, 0).stance();
 					check(like(stood, plain), `${island.name}: stands oddly after ${before.job.name}`);
-					spot.take(who, SETTLE, 20 - SETTLE);
+					spot.take(who, SETTLE, 18 - SETTLE);
 					let last = null;
 					let from = null;
 					for (let i = 0; i <= SETTLE * 60 + 1; i++) {
-						spot.move(20 - SETTLE + (i - 1) / 60);
+						spot.move(18 - SETTLE + (i - 1) / 60);
 						who.root.updateMatrixWorld(true);
 						// Seen from its own feet, because the walk between two spots isn't tried here
 						const now = [...who.hands, who.head].map((o) =>
@@ -291,6 +295,7 @@ try {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		const crew = new Troop(island.at, 10);
 		const live = island.furnish(parts, crew);
+		grow(crew);
 		const { life } = crew;
 		if (!life) continue;
 		life.meet(walk.foresee);

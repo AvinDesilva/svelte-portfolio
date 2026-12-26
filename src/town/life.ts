@@ -30,6 +30,8 @@ const FIRST = 7;
 const LOOK = 0.12;
 /** Seconds that a monkey looks at where it is going before it gets up. */
 const NOTICE = 1;
+/** The same with its arms over a rim, so there is time to take something out. */
+const LONG_NOTICE = 3.5;
 /** How far it can turn while it jumps on a seat or off it, and how far its head can turn. */
 const SPIN = 1.5;
 const NECK = 1;
@@ -46,6 +48,12 @@ const CROWDED = 2;
 const LONGEST = 16;
 /** Seconds from reaching for something until it is in the hand, or lies where it should. */
 const FETCH = 0.75;
+/** The same over a rim, how high above it the hand goes, and how long it takes to get in and out. */
+const REACH = { fetch: 1.75, high: 0.36, over: 0.9 };
+/** Seconds until something is out over the rim. */
+const LIFT = 0.6;
+/** Seconds that it takes to get the arms back before leaving. */
+const CLEAR = 0.9;
 /** Seconds that it takes to eat a banana, and until another one lies in its place. */
 const MEAL = 9;
 const RENEW = 20;
@@ -53,6 +61,8 @@ const RENEW = 20;
 const BITES = 4;
 /** Where the left hand is when it carries something, seen from the body. */
 const CARRIED: Size = [-0.25, 0.05, 0.42];
+/** Where it is just after taking something out over a rim. */
+const AT_CHEST: Size = [-0.26, 0.42, 0.36];
 /** Corners sharper than this are not walked round. */
 const SHARP = 2;
 /** The corners of a way are rounded from this far. */
@@ -268,10 +278,19 @@ class Resident {
 	holds: Item | null = null;
 	/** Something that it takes from somewhere, or puts down there, and since when. */
 	errand: { item: Item; to: Lying | null; from: number } | null = null;
+	/** Where and when it took something out over a rim, and until when it keeps that high. */
+	taken: { at: Size; from: number; until: number } | null = null;
 	/** Since when it has been eating what it holds. */
 	meal: number | null = null;
 	/** Where the left hand is for all that, seen from the body: where it goes, how far it has got, and how much it counts. */
-	private grip = { to: new Vector3(), mid: new Vector3(), at: new Vector3(), much: 0, t: 0 };
+	private grip = {
+		to: new Vector3(),
+		mid: new Vector3(),
+		at: new Vector3(),
+		much: 0,
+		high: 0,
+		t: 0
+	};
 	/** Since when it has been asking. */
 	private asked = NaN;
 	/** When it has had enough of what it does. */
@@ -404,17 +423,21 @@ class Resident {
 		const stands = !spot || spot.stands;
 		let turned = 0;
 		const about = talk?.talk.about && placeOf(talk.talk.about);
-		const to = goal
-			? placeOf(goal)
-			: talk
-				? about && talk.talk.points(t, talk.side)
-					? about
-					: talk.with.stays
-				: guest && t > guest.from + 0.2
-					? guest.at
-					: null;
-		// Whoever stands at its work can turn round on its feet
-		const most = spot?.job.swivel ?? (spot && stands && (talk || guest) ? 1 : 0);
+		const to =
+			this.errand && spot?.job.rim
+				? null
+				: goal
+					? placeOf(goal)
+					: talk
+						? about && talk.talk.points(t, talk.side)
+							? about
+							: talk.with.stays
+						: guest && t > guest.from + 0.2
+							? guest.at
+							: null;
+		// Whoever stands at its work can turn round on its feet, once its arms are out of the way
+		const free = !spot?.job.rim || (spot.out < 0.05 && !trip);
+		const most = spot?.job.swivel ?? (spot && stands && free && (talk || guest) ? 1 : 0);
 		/** How far something is to its side, and how much of that the body turns. */
 		const aside = (at: { x: number; z: number }) => {
 			const far = wrap(Math.atan2(at.x - stays.x, at.z - stays.z) - stays.facing);
@@ -436,6 +459,7 @@ class Resident {
 			0,
 			Math.min(1, gaze.low + (talk || guest || this.busy ? step : -step) * 1.6)
 		);
+		if (spot) spot.back = trip ? t > trip.start - CLEAR : !!talk || !!guest;
 		if (spot) spot.rest = talk || guest || this.busy || gaze.low ? 1 : 0;
 		if (gaze.much < 0.001 && !gaze.low) return;
 		if (spot) spot.mixed = true;
@@ -464,7 +488,14 @@ class Resident {
 		if (talk) {
 			// As seen once it has turned there, or the arm would swing over when it passes right behind
 			const [far, body] = about ? aside(about) : [0, 0];
-			talk.talk.pose(who, t, talk.side, far - body, !spot?.job.tool);
+			// It doesn't poke the other one, or whoever is there
+			const reach = (at: { x: number; z: number }) => {
+				const [x, z] = [at.x - stays.x, at.z - stays.z];
+				const beside = Math.abs(wrap(Math.atan2(x, z) - stays.facing - far));
+				return beside < 0.9 ? (Math.hypot(x, z) - 0.62) / who.size : Infinity;
+			};
+			const room = Math.min(reach(talk.with.stays), about ? reach(about) : Infinity);
+			talk.talk.pose(who, t, talk.side, far - body, !spot?.job.tool, room);
 		}
 		if (!guest) return;
 		const s = t - guest.from - ANSWER;
@@ -483,19 +514,25 @@ class Resident {
 		if (to) {
 			grip.to.copy(to);
 			if (!grip.much) {
-				grip.mid.copy(to);
-				grip.at.copy(to);
+				// Sets off from where the hand is
+				who.hands[0].updateWorldMatrix(true, false);
+				who.body.worldToLocal(who.hands[0].getWorldPosition(grip.at));
+				grip.mid.copy(grip.at);
 			}
 		}
 		// Eased twice, so it sets off gently too
-		const near = 1 - Math.exp(-step * 9);
+		const near = 1 - Math.exp(-step * 7);
 		grip.mid.lerp(grip.to, near);
 		grip.at.lerp(grip.mid, near);
-		grip.much = Math.max(0, Math.min(1, grip.much + (to ? step : -step) * 1.8));
+		grip.much = Math.max(0, Math.min(1, grip.much + (to ? step * 4 : step * -1.8)));
 		if (spot?.who === who) spot.mixed = true;
 		const before = who.stance();
 		const { x, y, z } = grip.at;
-		who.grab(0, x, y, z);
+		// Over a rim the elbow goes up
+		const high = this.taken || (errand && spot?.job.rim) ? 1 : 0;
+		grip.high += (high - grip.high) * (grip.much ? 1 - Math.exp(-step * 5) : 1);
+		const up = grip.high;
+		who.grab(0, x, y, z, [-1 + up * 0.5, -0.5 + up * 1.5, -0.3 + up * 0.3]);
 		who.level(0);
 		if (meal !== null && holds) {
 			const { bite, chew } = eating(t - meal);
@@ -507,13 +544,24 @@ class Resident {
 
 	/** Where its left hand should be now, seen from its body, or null if it is free. */
 	private handle(t: number): Vector3 | null {
-		const { who, talk, errand, meal, holds } = this;
+		const { who, talk, errand, meal, holds, spot } = this;
 		const { node } = who.troop;
 		const seen = (p: Vector3) => {
 			who.body.updateWorldMatrix(true, false);
 			return who.body.worldToLocal(node.localToWorld(p));
 		};
-		if (errand) return seen(hand.set(...(errand.to ?? errand.item.lies).at));
+		if (errand) {
+			hand.set(...(errand.to ?? errand.item.lies).at);
+			if (spot?.job.rim) hand.y += t < errand.from + REACH.over ? REACH.high : 0.08;
+			return seen(hand);
+		}
+		if (holds && this.taken) {
+			// Out of the cart the way it came: up, back to the chest, and lower only on the way
+			const { at, from, until } = this.taken;
+			if (t < from + LIFT) return seen(hand.set(at[0], at[1] + REACH.high, at[2]));
+			if (t < until) return hand.set(...AT_CHEST);
+			this.taken = null;
+		}
 		if (talk?.talk instanceof Gift && talk.talk.reaches(t, talk.side)) {
 			const { stays, who: other } = talk.with;
 			// Half way, at the height of their chests. The one who gets it takes it further up
@@ -626,18 +674,13 @@ export class Life {
 		this.refill(t);
 		// Only a few of them look for a way at one time, and everyone gets a turn.
 		const turns = residents.map((_, i) => residents[(this.turn + i) % residents.length]);
-		// Those who stand around or are waited for go first
-		const urgent = (one: Resident) => +(!one.spot || !!one.guest);
-		turns.sort((a, b) => urgent(b) - urgent(a));
-		let tries = 0;
-		for (const one of turns) {
-			if (tries === 2) break;
-			if (one.trip || one.talk || (one.spot && one.busy)) continue;
-			if (!one.wants && t >= one.until) {
-				tries++;
-				this.leave(one, t);
-			}
-		}
+		const ready = turns.filter(
+			(one) => !one.trip && !one.talk && !(one.spot && one.busy) && !one.wants && t >= one.until
+		);
+		// One of those who stand around or are waited for goes first, and then one of the others, who may be in the way
+		const urgent = ready.find((one) => !one.spot || one.guest);
+		for (const one of [urgent, ready.find((o) => o !== urgent && o.spot && !o.guest)])
+			if (one) this.leave(one, t);
 		this.turn++;
 	}
 
@@ -649,8 +692,10 @@ export class Life {
 	/** Goes on with whatever someone does with its left hand. */
 	private handle(one: Resident, t: number) {
 		const { talk, errand, spot } = one;
-		if (errand && t >= errand.from + FETCH) {
+		if (errand && t >= errand.from + (spot?.job.rim ? REACH.fetch : FETCH)) {
 			const { item, to } = errand;
+			const over = !to && spot?.job.rim && one.trip;
+			one.taken = over ? { at: item.lies.at, from: t, until: one.trip!.start + HOP } : null;
 			if (to) item.lay(to, t);
 			else item.give(one.who, t);
 			one.holds = to ? null : item;
@@ -1067,7 +1112,7 @@ export class Life {
 
 	/** Looks for a way on which it meets nobody. */
 	private plan(one: Resident, now: number, goal: Place, spot: Spot | null) {
-		const t = now + (one.spot ? NOTICE : 0);
+		const t = now + (one.spot ? (one.spot.job.rim ? LONG_NOTICE : NOTICE) : 0);
 		const others = this.residents.filter((o) => o !== one);
 		const origin = one.stays;
 		const from = one.spot ? `:${one.spot.job.door}` : this.nearest(origin);

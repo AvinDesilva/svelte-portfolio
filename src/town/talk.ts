@@ -30,8 +30,9 @@ export interface Meeting {
 	/**
 	 * Adds what one of the two does to the pose it already has. `towards` is the direction of what it points at, seen
 	 * from its body, and `both` says that it has both hands free. Otherwise only the left one.
+	 * `room` is how far it can point there.
 	 */
-	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean): void;
+	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean, room: number): void;
 }
 
 /** Two monkeys who talk with gestures, one after the other. The first one tells, the second one listens. */
@@ -73,7 +74,7 @@ export class Talk implements Meeting {
 		return s > 0 && s < line.long - 0.4;
 	}
 
-	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean) {
+	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean, room: number) {
 		const s = t - this.from;
 		const here = smooth(s * 2) * smooth((this.end - t) * 2.5);
 		const line = this.lines.find((l) => s >= l.from && s < l.from + l.long);
@@ -82,7 +83,7 @@ export class Talk implements Meeting {
 		const u = s - line.from;
 		const k = smooth(u * 2.4) * smooth((line.long - u) * 2.4);
 		const before = who.stance();
-		gesture(who, line.act, u, towards, both);
+		gesture(who, line.act, u, towards, both, room);
 		who.ease(before, k);
 	}
 }
@@ -142,7 +143,7 @@ export class Gift implements Meeting {
 	}
 }
 
-function gesture(who: Monkey, act: Act, u: number, towards: number, both: boolean) {
+function gesture(who: Monkey, act: Act, u: number, towards: number, both: boolean, room: number) {
 	const { rotation } = who.head;
 	const talk = 0.25 + Math.abs(Math.sin(u * 7)) * 0.4;
 	const hands = both ? ([0, 1] as const) : ([0] as const);
@@ -151,7 +152,7 @@ function gesture(who: Monkey, act: Act, u: number, towards: number, both: boolea
 	const one = both && towards > 0 ? 1 : 0;
 	switch (act) {
 		case 'hello':
-			who.grab(one, out(one) * (0.6 + Math.sin(u * 9) * 0.09), 0.62, 0.36, [out(one), -0.6, 0]);
+			who.grab(one, out(one) * (0.54 + Math.sin(u * 9) * 0.09), 0.62, 0.36, [out(one), -0.6, 0]);
 			who.look(0.5, 0, 0.8);
 			break;
 		case 'ask':
@@ -166,7 +167,7 @@ function gesture(who: Monkey, act: Act, u: number, towards: number, both: boolea
 		case 'point': {
 			// The left hand doesn't reach far to the right
 			const way = Math.max(one ? -0.4 : -1.4, Math.min(one ? 1.4 : 0.4, towards));
-			const poke = 0.7 + Math.sin(u * 8) * 0.04;
+			const poke = Math.max(0.36, Math.min(0.7, room)) + Math.sin(u * 8) * 0.04;
 			who.grab(one, Math.sin(way) * poke, 0.36, Math.cos(way) * poke);
 			who.look(talk, 0, 0.6);
 			break;

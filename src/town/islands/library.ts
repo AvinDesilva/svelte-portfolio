@@ -196,7 +196,7 @@ function landscape(b: Batch, glow: Batch, fall: Batch) {
 
 	pier(b, glow, seeded(51));
 	// A tray of ripe bananas by the garden
-	b.at(-2.09, 0, 7.05, 0, () => {
+	b.at(-2.09, 0, 7.35, 0, () => {
 		b.box(0.62, 0.05, 0.56, ink.wood, 0, 0.03, 0);
 		for (const s of [-1, 1]) {
 			b.box(0.62, 0.15, 0.04, ink.woodTop, 0, 0.03, s * 0.28);
@@ -667,7 +667,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		mime: 'read',
 		fills: 'rest',
 		// Over the corner of the chair
-		tail: [1.6, 0.8, 1],
+		tail: [1.9, 0.65, 0.95],
 		tool: novel,
 		settle(who) {
 			who.sit(0.46).holdBook();
@@ -810,7 +810,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		mime: 'read',
 		fills: 'play',
 		desk: { at: [2.84, y + 0.02, 1.8], turn: [-quarter, 0, -0.4] },
-		tail: [0, 0.4, 1.4],
+		tail: [0.2, 0.7, 1.35],
 		tool: bookTool(crew, '#27597c', 3.7, y + 0.02, 1.7),
 		settle(who) {
 			who.squat().holdBook();
@@ -879,7 +879,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		next: ['armchair', 'studying', 'listening cushion'],
 		fills: 'learn',
 		store: novels(-3.18, '#27597c', '#e08a35', '#b8434a'),
-		tail: [0, -1.2, 1.4],
+		tail: [0.2, -0.7, 1.5],
 		act(who, t) {
 			// The finger goes along one shelf and then the next
 			const along = Math.sin(t * 0.55);
@@ -959,7 +959,7 @@ function outdoors(crew: Troop, life: Life) {
 	const grip = new Vector3(0.23, 0.24, 0.5);
 	const bananas = [0, 1].map(
 		(i) =>
-			new Item(crew, 'banana', { at: [-2.2 + i * 0.22, 0.13, 6.88], turn: [Math.PI / 2, 0, 0.3] })
+			new Item(crew, 'banana', { at: [-2.2 + i * 0.22, 0.13, 7.18], turn: [Math.PI / 2, 0, 0.3] })
 	);
 	const gardenSpot = new Spot(crew, {
 		name: 'banana garden',
@@ -970,6 +970,7 @@ function outdoors(crew: Troop, life: Life) {
 		mime: 'eat',
 		fills: 'make',
 		store: bananas,
+		rim: true,
 		tail: [0.4],
 		tool: can,
 		act(who, t) {
@@ -978,7 +979,7 @@ function outdoors(crew: Troop, life: Life) {
 			who.level(1);
 			// Pours for a while, then lifts the can to look
 			water(t, 0.08 + spell(t, 7, 4.6) * 0.62, grip);
-			who.reach(0, 0.35, -1.9);
+			who.grab(0, -0.34, 0, 0.28);
 			who.head.rotation.x = 0.25;
 		}
 	});
@@ -1010,7 +1011,7 @@ const trail: Trail = {
 		northWest: [-2.2, -1.8],
 		west: [-2.15, 0],
 		southWest: [-2.05, 1.44],
-		southEast: [2.35, 1.05],
+		southEast: [2.65, 0.85],
 		eastRoom: [2.55, -0.5],
 		northEast: [2.45, -1.35],
 		tableNorth: [1.5, -1.8],
