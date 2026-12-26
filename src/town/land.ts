@@ -8,6 +8,7 @@ import {
 	type Material
 } from 'three';
 import { Batch, ink, seeded, type Point } from './kit';
+import { own } from './foliage';
 import { along, give, nearest, onBridge, rounds, type Bridge } from './map';
 import {
 	bamboo,
@@ -24,6 +25,7 @@ import {
 	vine
 } from './plants';
 import { HALF_D, HALF_W } from './platform';
+import { keepOn, rootedAt, type Ground } from './roots';
 
 /** Height of the stone just below the grass. */
 const LEDGE = -0.4;
@@ -64,7 +66,10 @@ export function ribbon(
 	return g;
 }
 
-/** The stone an island is made of: square blocks, deepest in the middle, like a mountain upside down. */
+/**
+ * The stone an island is made of: square blocks, deepest in the middle, like a mountain upside down.
+ * Returns the height of its top at any spot, or null beside it.
+ */
 export function rock(b: Batch, seed: number, gap?: Vector3) {
 	const rand = seeded(seed);
 	const n = 7;
@@ -134,10 +139,12 @@ export function rock(b: Batch, seed: number, gap?: Vector3) {
 				);
 		}
 	}
+	return (x: number, z: number) =>
+		blocks.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`)?.[0] ?? null;
 }
 
-/** Grass over the stone, with patches and blades. */
-export function lawn(b: Batch, seed: number) {
+/** Grass over the stone, with patches and blades. `stone` is what `rock` returned. */
+export function lawn(b: Batch, seed: number, stone: Ground['stone']) {
 	const rand = seeded(seed);
 	const lay = [-Math.PI / 2, 0, 0] as Point;
 	const corners = Array.from({ length: 34 }, (_, i) => {
@@ -183,7 +190,14 @@ export function lawn(b: Batch, seed: number) {
 			rand() * 0.5 - 0.25
 		]);
 	}
-	return { rand, inside };
+	const points = corners.map(([a, r]) => [Math.cos(a) * r, Math.sin(a) * r]);
+	const edge = (x: number, z: number) => {
+		// Between two corners the edge is straight.
+		const i = Math.floor(((Math.atan2(z, x) / (Math.PI * 2) + 1) % 1) * 34) % 34;
+		const [[ax, az], [bx, bz]] = [points[i], points[(i + 1) % 34]];
+		return ((bx - ax) * (z - az) - (bz - az) * (x - ax)) / Math.hypot(bx - ax, bz - az);
+	};
+	return { rand, inside, ground: { edge, stone } satisfies Ground };
 }
 
 export type Spot = [x: number, z: number, w: number, d: number];
@@ -192,7 +206,7 @@ export type Spot = [x: number, z: number, w: number, d: number];
 export function jungle(
 	b: Batch,
 	glow: Batch,
-	{ rand, inside }: ReturnType<typeof lawn>,
+	{ rand, inside, ground }: ReturnType<typeof lawn>,
 	plot: {
 		/** The middle of the island, and the rounds that belong to it alone. */
 		at: Vector3;
@@ -214,7 +228,7 @@ export function jungle(
 		!paths.some((p) => Math.hypot(p.x - x, p.z - z) < room);
 	const placed: [number, number][] = [];
 	for (let tries = 0; tries < 900 && placed.length < 19; tries++) {
-		const [x, z] = inside(-0.2);
+		const [x, z] = keepOn(ground, ...inside(-0.2), 0.3);
 		if (!clear(x, z, 0.95) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.3)) continue;
 		// Tall trees only at the back as first seen, so they never hide the rooms.
 		const front = x + z > 1;
@@ -232,11 +246,12 @@ export function jungle(
 			() => (short ? bigLeaf(b, x, z, 1, rand) : bamboo(b, x, z, 2.6 + rand() * 0.8, rand)),
 			() => canopy(b, x, z, size, rand, 0, 'tiers')
 		];
-		kinds[placed.length % kinds.length]();
+		rootedAt(b, ground, x, z, 1, own(rand), kinds[placed.length % kinds.length]);
 		placed.push([x, z]);
 	}
 	for (let i = 0, n = 0; i < 400 && n < 26; i++) {
-		const [x, z] = inside(-0.4);
+		// Low plants have no roots to hold on with, so they stay clear of the edge.
+		const [x, z] = keepOn(ground, ...inside(-0.4), 0.6);
 		if (!clear(x, z, 0.75)) continue;
 		if (n % 4 === 3) mushrooms(glow, b, x, z);
 		else if (n % 4 === 1) bush(b, x, z, 0.7 + rand() * 0.35, rand);

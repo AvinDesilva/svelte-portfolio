@@ -106,6 +106,17 @@ export class Batch {
 		return this;
 	}
 
+	/** Runs `make`, and then lets `shape` move each corner of what it added, seen from the middle of the batch. */
+	shaping(shape: (corner: Vector3) => void, make: () => void) {
+		const from = this.count;
+		make();
+		for (let i = from * 3; i < this.count * 3; i += 3) {
+			shape(spot.fromArray(this.pos, i));
+			spot.toArray(this.pos, i);
+		}
+		return this;
+	}
+
 	/**
 	 * `low` is an optional second colour that the shape fades to at its foot.
 	 * With no `color`, the shape brings one for each of its corners.
