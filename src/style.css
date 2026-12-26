@@ -461,9 +461,9 @@ section h2 + p {
 	display: none;
 }
 
-/* See-through buttons that move, turn and zoom the islands */
+/* A small button that opens into see-through ones, which move, turn and zoom the islands */
 .live #steer {
-	--key: 44px;
+	--key: 38px;
 	position: fixed;
 	z-index: 1;
 	right: 12px;
@@ -471,8 +471,9 @@ section h2 + p {
 	display: grid;
 	grid-template-columns: repeat(3, var(--key));
 	overflow: hidden;
-	border-radius: 16px;
-	background: color-mix(in srgb, var(--panel) 34%, transparent);
+	border: 1.5px solid color-mix(in srgb, var(--sand) 55%, transparent);
+	border-radius: 14px;
+	background: color-mix(in srgb, var(--panel) 40%, transparent);
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -487,7 +488,7 @@ section h2 + p {
 	background: none;
 	color: var(--ink);
 	font: inherit;
-	font-size: 0.95rem;
+	font-size: 0.875rem;
 	font-weight: 650;
 	text-shadow: 0 0 6px var(--sky);
 	cursor: pointer;
@@ -506,7 +507,7 @@ section h2 + p {
 	outline-offset: -3px;
 }
 #steer svg {
-	width: 22px;
+	width: 20px;
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 2.2;
@@ -515,7 +516,31 @@ section h2 + p {
 	filter: drop-shadow(0 0 3px var(--sky));
 }
 #steer #flat {
-	grid-column: 1 / -1;
+	grid-column: span 2;
+}
+/* Closed, only the button that opens it is there. */
+#steer:not(.open) {
+	--key: 44px;
+	grid-template-columns: var(--key);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--panel) 62%, transparent);
+}
+#steer:not(.open) button:not(.opener),
+#steer:not(.open) .less,
+#steer.open .more {
+	display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#steer.open {
+		transform-origin: 100% 100%;
+		animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	@keyframes unfold {
+		from {
+			opacity: 0.3;
+			transform: scale(0.35);
+		}
+	}
 }
 .inside #steer {
 	right: calc(min(27rem, 46vw) + 12px);
@@ -608,34 +633,26 @@ section h2 + p {
 		width: 116px;
 	}
 }
-/* Beside an open card a small screen has little room, so the buttons that matter there become one row. */
 @media (max-width: 720px), (max-height: 500px) {
-	.inside #steer {
-		right: auto;
-		left: 8px;
-		grid-template-columns: repeat(3, var(--key)) auto;
-	}
-	.inside #steer :is([data-do='up'], [data-do='down'], [data-do='left'], [data-do='right']),
-	.inside #steer :is([data-do='in'], [data-do='out']) {
-		display: none;
-	}
-	.inside #steer [data-do='reset'] {
-		order: -1;
-	}
-	.inside #steer #flat {
-		grid-column: auto;
-		padding: 0 12px;
-	}
 	#stage .tag span {
 		padding: 7px 11px 8px;
 		font-size: 0.95rem;
 	}
 }
-/* The card covers the bottom, so the row goes where the heading was. */
+/* The card covers the bottom, so the button goes where the heading was, and opens downwards. */
 @media (max-width: 720px) {
 	.inside #steer {
 		top: max(8px, env(safe-area-inset-top, 0px));
+		right: auto;
 		bottom: auto;
+		left: 8px;
+		transform-origin: 0 0;
+	}
+	.inside #steer .opener {
+		order: -2;
+	}
+	.inside #steer #flat {
+		order: -1;
 	}
 }
 /* Nothing slides or fades while the page is still being set up. */

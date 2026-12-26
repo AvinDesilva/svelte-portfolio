@@ -49,6 +49,10 @@ async function open() {
 		onRisen() {
 			root.classList.add('risen');
 		},
+		onFlat(flat) {
+			$('#flat').textContent = flat ? 'Tilted' : 'Flat';
+			$('#flat').title = flat ? 'Tilted view' : 'Flat view';
+		},
 		onPick(what) {
 			location.hash = what;
 		},

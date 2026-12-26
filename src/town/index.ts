@@ -63,6 +63,8 @@ export interface Options {
 	/** An island was picked, by its id. */
 	onPick: (island: string) => void;
 	onHover: (island: string | null) => void;
+	/** The view became level, or tilted again: by its button or by a drag. */
+	onFlat: (flat: boolean) => void;
 	/** Called once, when everything has risen into place. */
 	onRisen: () => void;
 }
@@ -70,6 +72,12 @@ export interface Options {
 const TILT = Math.atan(Math.SQRT1_2);
 /** The clouds are a flat layer, which can't be seen from straight aside. They are never drawn from lower than this. */
 const CLOUD_TILT = 0.39;
+/** The last bit of tilt is skipped, so a drag comes to rest exactly level and a sideways swipe stays there. */
+const SKIP = 0.12;
+const tiltBy = (hand: number) => {
+	const tilt = TILT + hand;
+	return tilt > TILT ? tilt : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
+};
 /** Turns an island's front to the camera, instead of its corner. */
 const FRONT = -Math.PI / 4;
 /** Seconds until everything stands in its place after the page opens. */
@@ -382,7 +390,7 @@ export async function createTown(o: Options) {
 			cx: i.left + w / 2 + hand.x,
 			cy: i.top + h / 2 + hand.y,
 			turn: (flat && place ? FRONT : view.turn) + hand.turn,
-			tilt: flat ? 0 : TILT + hand.tilt
+			tilt: tiltBy(hand.tilt)
 		};
 	};
 
@@ -575,6 +583,26 @@ export async function createTown(o: Options) {
 			const id = hit(e);
 			if (id && id !== place?.id) o.onPick(id);
 		},
+		tilts: [-TILT, 0.55],
+		onLetGo() {
+			const on = tiltBy(hand.tilt) < 0.1;
+			// All the way down, however little was missing
+			if (on) hand.tilt = -TILT;
+			if (on === flat) return;
+			const before = goal().turn;
+			setFlat(on);
+			hand.turn += before - goal().turn;
+			// It comes to rest facing you, because at an angle the islands hide each other or run off the screen.
+			if (!place) {
+				// Whichever of front and back is nearer
+				hand.turn = Math.round(hand.turn / Math.PI) * Math.PI;
+				controls.halt();
+			} else if (on) {
+				// The nearest of its four sides. From the corner it is first shown at, that is the front.
+				hand.turn = Math.ceil(hand.turn / (Math.PI / 2) - 0.6) * (Math.PI / 2);
+				controls.halt();
+			}
+		},
 		onHover(e) {
 			hover(e && hit(e));
 			shine.on = !!e;
@@ -603,9 +631,16 @@ export async function createTown(o: Options) {
 	}
 	start();
 
+	const setFlat = (on: boolean) => {
+		flat = on;
+		// From the side there is no floor to tap, so what stands on it has to take the tap.
+		for (const target of targets) target.scale.y = on ? 1.8 : 1;
+		o.onFlat(on);
+	};
 	/** Undoes what was changed by hand, and comes back the short way round. */
 	const settleView = () => {
 		controls.reset();
+		if (flat) hand.tilt = -TILT;
 		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 	};
 
@@ -633,10 +668,8 @@ export async function createTown(o: Options) {
 			wake();
 		},
 		/** Shows everything from straight aside, or tilted again. */
-		flatten(on: boolean) {
-			flat = on;
-			// From the side there is no floor to tap, so what stands on it has to take the tap.
-			for (const target of targets) target.scale.y = on ? 1.8 : 1;
+		flatten() {
+			setFlat(!flat);
 			settleView();
 			wake(1800);
 		},

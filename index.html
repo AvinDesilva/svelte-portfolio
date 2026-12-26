@@ -256,7 +256,20 @@
 			<button type="button" data-do="in" aria-label="Zoom in" title="Zoom in">
 				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
 			</button>
-			<button id="flat" type="button">Flat view</button>
+			<button id="flat" type="button" title="Flat view">Flat</button>
+			<button
+				class="opener"
+				type="button"
+				aria-expanded="false"
+				aria-label="View controls"
+				title="Move the view"
+			>
+				<svg class="more" viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3" /></svg
+				><svg class="less" viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M7 7l10 10M17 7L7 17" />
+				</svg>
+			</button>
 		</div>
 		<button id="dice" type="button"><span>Roll the dice</span></button>
 		<p id="mood" role="status"></p>

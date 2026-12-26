@@ -2,7 +2,7 @@ import type { createTown } from './town';
 
 type Town = Awaited<ReturnType<typeof createTown>>;
 
-/** The see-through buttons in the corner: they move, turn, zoom, recenter and level the islands. */
+/** The small button in the corner. It opens into see-through buttons that move, turn, zoom, recenter and level the islands. */
 export function steer(town: Town) {
 	const box = document.querySelector<HTMLElement>('#steer')!;
 	/** What each button does. `n` is 1 for a press, and less for each beat while it is held down. */
@@ -35,15 +35,15 @@ export function steer(town: Town) {
 	for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, letGo);
 	box.addEventListener('contextmenu', (e) => e.preventDefault());
 
-	const level = box.querySelector<HTMLElement>('#flat')!;
-	let flat = false;
+	const opener = box.querySelector<HTMLElement>('.opener')!;
 	box.addEventListener('click', (e) => {
 		const button = (e.target as Element).closest<HTMLElement>('button');
-		if (button === level) {
-			flat = !flat;
-			level.textContent = flat ? 'Tilted view' : 'Flat view';
-			town.flatten(flat);
-		} else if (button?.dataset.do === 'reset') town.recenter();
+		if (button === opener) {
+			const open = box.classList.toggle('open');
+			opener.setAttribute('aria-expanded', String(open));
+			opener.title = open ? 'Close' : 'Move the view';
+		} else if (button?.id === 'flat') town.flatten();
+		else if (button?.dataset.do === 'reset') town.recenter();
 		// A press by keyboard or screen reader comes without a pointer.
 		else if (button && !e.detail) does[button.dataset.do!]?.(1);
 	});
