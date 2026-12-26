@@ -102,6 +102,35 @@ function leanOnStick(who: Monkey, step: number, _x: number, even: number) {
 	}
 }
 
+/** How far each walker steps aside, worked out for all of them before anyone moves. */
+const aside: number[] = [];
+/** Lets walkers who meet or pass step around each other instead of going through. */
+function makeWay(walkers: Walker[]) {
+	for (const [i, { who }] of walkers.entries()) {
+		const { position: p, rotation } = who.root;
+		let step = 0;
+		for (const [j, { who: other }] of walkers.entries()) {
+			if (i === j) continue;
+			const q = other.root.position;
+			const near = Math.exp(-((p.x - q.x) ** 2 + (p.z - q.z) ** 2) / 1.3);
+			if (near < 0.01) continue;
+			// Whoever comes the other way also keeps to its own right. Going the same way, one takes the left.
+			const same = (1 + Math.cos(rotation.y - other.root.rotation.y)) / 2;
+			step += near * (1 - same + (i < j ? same : -same));
+		}
+		// There is less room between the ropes of a bridge
+		const room = 0.32 + 0.14 * smooth(Math.abs(p.x) - 4.4);
+		aside[i] = Math.max(-1, Math.min(1, step)) * room;
+	}
+	for (const [i, { who }] of walkers.entries()) {
+		if (!aside[i]) continue;
+		const { position: p, rotation } = who.root;
+		p.x -= Math.cos(rotation.y) * aside[i];
+		p.z += Math.sin(rotation.y) * aside[i];
+		p.y = ground(p.x, p.z);
+	}
+}
+
 /** The monkeys that wander in and out of all rooms and over the bridges. */
 export function travellers(crew: Troop) {
 	/** Both hands under something held at height `y`. */
@@ -141,7 +170,8 @@ export function travellers(crew: Troop) {
 
 	const guard = new Monkey(crew, { fur: '#5e3d2a', bib: '#3f8a5c', top: ink.gold, cap: '#3f8a5c' });
 	const baker = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: ink.paper });
-	baker.banana(baker.body, 0.27, [0, 0.235, 0.43]);
+	// It lies in the palms, so the hands are as high as its lower half
+	baker.banana(baker.body, 0.27, [0, 0.2, 0.42]);
 	const runner = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.red });
 	const elder = new Monkey(crew, { fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
 	elder.hang(
@@ -159,12 +189,13 @@ export function travellers(crew: Troop) {
 
 	const walkers: Walker[] = [
 		{ who: guard, round: rounds.around, lap: 166, start: 0.08, arms: free },
-		{ who: baker, round: rounds.around, lap: 166, start: 0.3, arms: under(0.08) },
+		{ who: baker, round: rounds.around, lap: 166, start: 0.3, arms: under(0.155) },
 		{ who: runner, round: rounds.around, lap: 166, start: 0.6, arms: free },
 		{
 			who: elder,
 			round: rounds.around,
-			lap: 166,
+			// Takes its time, and the others go past
+			lap: 300,
 			start: 0.82,
 			uneven: hobble,
 			arms: leanOnStick
@@ -196,6 +227,7 @@ export function travellers(crew: Troop) {
 	const acts = walkers.map((w) => stroll(w, ground));
 	return (t: number) => {
 		for (const act of acts) act(t);
+		makeWay(walkers);
 		// The bridges carry them where they are now, so on the next frame everyone stands on the planks as they hang.
 		loads.clear();
 		for (const w of walkers) loads.add(w.who.root.position);
