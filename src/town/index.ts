@@ -192,7 +192,7 @@ function paddler(crew: Troop) {
 	who.hang('ball', canoe, ink.woodDeep, [0.33, 0.12, 1.15], [0, 0.23, 0]);
 	who.hang('limb', who.hands[1], ink.woodLight, [0.05, 0.9, 0.05], [0, 0.35, 0]);
 	who.hang('box', who.hands[1], ink.woodLight, [0.16, 0.34, 0.04], [0, -0.75, 0]);
-	who.hang('banana', canoe, ink.gold, [0.13, 0.13, 0.13], [0, 0.4, 0.75], [1.4, 0, 0]);
+	who.banana(canoe, 0.2, [0, 0.4, 0.75], [0, 0.5, 0]);
 	return {
 		canoe,
 		/** `up` is how far it has climbed, `size` how big it is drawn. */
@@ -202,9 +202,9 @@ function paddler(crew: Troop) {
 			canoe.position.y -= (1 - up) * 26;
 			canoe.scale.multiplyScalar(Math.max(0.0001, size));
 			const pull = Math.sin(t * 2.2);
-			who.body.rotation.x = 0.12 + pull * 0.14;
-			who.reach(1, -0.9 + pull * 0.5, -0.5, 0.5);
-			who.reach(0, -1.1 + pull * 0.4, -0.5, 0.3);
+			who.body.rotation.x = 0.12 + pull * 0.08;
+			who.work(1, -0.9 + pull * 0.28, -0.5, 0.5);
+			who.work(0, -1.1 + pull * 0.22, -0.5, 0.3);
 		}
 	};
 }
