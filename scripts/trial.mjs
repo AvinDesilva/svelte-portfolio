@@ -20,6 +20,8 @@ const LEAP = 0.14;
 const BORED = 420;
 /** Furthest apart that two may stand to talk, how fast a hand may move meanwhile, and longest without any talk. */
 const TALK = { apart: 2.6, hand: 9, quiet: 420 };
+/** Furthest apart that two hands may be while something changes hands. */
+const GIVE = 0.4;
 /** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
 const TAIL = { gap: 0.055, head: 0.42 };
 
@@ -300,11 +302,12 @@ try {
 					`${island.name}: ${spot.job.name} is too close to ${other.job.name}`
 				);
 		}
-		const { residents } = life;
+		const { residents, items } = life;
 		const places = residents.map(() => ({ x: 0, z: 0, facing: 0 }));
 		const used = new Set();
 		const trips = new Set();
 		const talks = new Set();
+		const gifts = new Set();
 		let talked = 0;
 		let quiet = 0;
 		let swaps = 0;
@@ -322,7 +325,7 @@ try {
 				}
 				if (one.talk) {
 					const { talk, with: other } = one.talk;
-					talks.add(talk);
+					(talk.item ? gifts : talks).add(talk);
 					quiet = Math.max(quiet, t - talked);
 					talked = t;
 					const together = other.talk?.talk === talk;
@@ -348,6 +351,13 @@ try {
 						`${island.name}: ${names[i]} is in the way of a walker at ${t.toFixed(1)}`
 					)
 				);
+			for (const item of items) {
+				const having = residents.filter((one) => one.holds === item);
+				const fine = item.holder
+					? having.length === 1 && having[0].who === item.holder
+					: !having.length;
+				check(fine, `${island.name}: a ${item.kind} is lost at ${t.toFixed(1)}`);
+			}
 			const taken = residents.map((one) => one.spot).filter(Boolean);
 			check(new Set(taken).size === taken.length, `${island.name}: two at one spot`);
 		};
@@ -373,6 +383,15 @@ try {
 			last = heads;
 			residents.forEach(({ who, talk }, i) => {
 				const now = who.hands.map((hand) => hand.getWorldPosition(new Vector3()));
+				const given = talk?.talk.item && t - talk.talk.from;
+				if (given > 3.4 && given < 4) {
+					const other = talk.with.who.hands[0].getWorldPosition(new Vector3());
+					const apart = now[0].distanceTo(other);
+					check(
+						apart < GIVE,
+						`${island.name}: hands stay ${apart.toFixed(2)} apart to give something at ${t.toFixed(1)}`
+					);
+				}
 				const fast = held[i] && Math.max(...now.map((p, k) => p.distanceTo(held[i][k]))) * 30;
 				check(
 					!talk || !fast || fast < TALK.hand,
@@ -382,6 +401,7 @@ try {
 			});
 		}
 		for (; t < LIFE; t += 0.25) watch(t);
+		check(gifts.size, `${island.name}: nobody gives anything away`);
 		check(quiet < TALK.quiet, `${island.name}: nobody talks for ${quiet.toFixed(0)} seconds`);
 		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
 		for (const { job } of crew.spots)
@@ -404,6 +424,7 @@ try {
 			trips: trips.size,
 			'to a taken spot': swaps,
 			talks: talks.size,
+			gifts: gifts.size,
 			'longest quiet': Math.round(quiet),
 			closest: +closest.toFixed(2),
 			'longest bored': Math.round(bored)

@@ -18,6 +18,7 @@ import {
 import { Object3D, Vector3 } from 'three';
 import { ink, seeded, type Batch } from '../kit';
 import { jungle, lawn, rock, room, sand } from '../land';
+import { Item } from '../items';
 import { Life } from '../life';
 import { loop, places } from '../map';
 import { KNEES_OUT, Monkey } from '../monkey';
@@ -790,6 +791,10 @@ function outdoors(crew: Troop, life: Life) {
 	});
 	const treat = new Tool(crew, 'hand', [2.35, 0.84, 6.4], [0, 0.4, 0]);
 	outside.banana(treat.node, 0.2, [0, 0, 0.06], [0, 0.5, 0]);
+	const bananas = [0, 1, 2].map(
+		(i) =>
+			new Item(crew, 'banana', { at: [2.4 + i * 0.2, 0.76, 6.36], turn: [Math.PI / 2, 0, 0.3] })
+	);
 	const cartSpot = new Spot(crew, {
 		name: 'picking a banana',
 		at: [1.55, 0, 6.45],
@@ -799,6 +804,7 @@ function outdoors(crew: Troop, life: Life) {
 		next: ['reading in the grass', 'sitting on the logs'],
 		mime: 'eat',
 		fills: 'play',
+		store: bananas,
 		tail: [0.2, -1, 1.4],
 		tool: treat,
 		act(who, t) {

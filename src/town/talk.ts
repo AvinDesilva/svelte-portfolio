@@ -1,4 +1,5 @@
 import { smooth } from './ease';
+import type { Item } from './items';
 import type { Monkey } from './monkey';
 import type { Spot } from './spots';
 
@@ -18,8 +19,23 @@ interface Line {
 const mimeOf = ({ job }: Spot): Mime =>
 	job.mime ?? ({ rest: 'sleep', learn: 'read', make: 'build', play: 'big' } as const)[job.fills];
 
+/** Something that two monkeys do together, face to face. */
+export interface Meeting {
+	readonly from: number;
+	readonly end: number;
+	/** The spot that it is about, if any. */
+	readonly about: Spot | null;
+	/** Whether this one looks at that spot at time `t`. */
+	points(t: number, side: 0 | 1): boolean;
+	/**
+	 * Adds what one of the two does to the pose it already has. `towards` is the direction of what it points at, seen
+	 * from its body, and `both` says that it has both hands free. Otherwise only the left one.
+	 */
+	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean): void;
+}
+
 /** Two monkeys who talk with gestures, one after the other. The first one tells, the second one listens. */
-export class Talk {
+export class Talk implements Meeting {
 	private lines: Line[] = [];
 	readonly end: number;
 
@@ -50,17 +66,13 @@ export class Talk {
 		this.end = from + Math.ceil((clock + 0.4) * 4) / 4;
 	}
 
-	/** Whether both look at what they talk about at time `t`: the one who listens a moment later. */
+	/** The one who listens looks there a moment later. */
 	points(t: number, side: 0 | 1) {
 		const line = this.lines.find((l) => l.act === 'point')!;
 		const s = t - this.from - line.from - side * 0.4;
 		return s > 0 && s < line.long - 0.4;
 	}
 
-	/**
-	 * Adds what one of the two says to the pose it already has. `towards` is the direction of what it points at, seen
-	 * from its body, and `both` says that it has both hands free. Otherwise only the left one.
-	 */
 	pose(who: Monkey, t: number, side: 0 | 1, towards: number, both: boolean) {
 		const s = t - this.from;
 		const here = smooth(s * 2) * smooth((this.end - t) * 2.5);
@@ -72,6 +84,61 @@ export class Talk {
 		const before = who.stance();
 		gesture(who, line.act, u, towards, both);
 		who.ease(before, k);
+	}
+}
+
+/** Someone comes, the second one, and gives the first one what it brought. The hands themselves are up to `Life`. */
+export class Gift implements Meeting {
+	/** Seconds until each of them holds out a hand, until it changes hands, and until they take the hands back. */
+	static readonly OFFER = [2.3, 1.6];
+	static readonly SWAP = 3.5;
+	static readonly LET_GO = 4.25;
+
+	readonly about = null;
+	readonly end: number;
+
+	constructor(
+		readonly from: number,
+		readonly item: Item
+	) {
+		this.end = from + 6.5;
+	}
+
+	points() {
+		return false;
+	}
+
+	/** Whether this one holds its hand out to the other one. */
+	reaches(t: number, side: 0 | 1) {
+		const s = t - this.from;
+		return s > Gift.OFFER[side] && s < Gift.LET_GO;
+	}
+
+	pose(who: Monkey, t: number, side: 0 | 1) {
+		const s = t - this.from;
+		const { rotation } = who.head;
+		const during = (from: number, to: number) => smooth((s - from) * 2.5) * smooth((to - s) * 2.5);
+		const here = during(0, this.end - this.from);
+		if (side) {
+			// Says hello, and is glad that the other one likes it
+			const hello = during(0.3, 1.6);
+			if (hello) {
+				const before = who.stance();
+				who.grab(1, 0.6 + Math.sin(s * 9) * 0.09, 0.62, 0.36, [1, -0.6, 0]);
+				who.ease(before, hello);
+			}
+			const glad = during(4.9, 6.3);
+			rotation.x += (0.5 - Math.cos((s - 4.9) * 9) * 0.5) * 0.26 * glad;
+			who.look(Math.max(hello * 0.5, glad * 0.6), 0, here * 0.8);
+			return;
+		}
+		// Sees what it gets, takes a closer look at it and nods
+		const wow = during(1.8, 3.2);
+		const closer = during(4.1, 5.3);
+		const thanks = during(5.3, 6.4);
+		rotation.x += closer * 0.3 + (0.5 - Math.cos((s - 5.3) * 11) * 0.5) * 0.3 * thanks;
+		rotation.y -= closer * 0.25;
+		who.look(Math.max(wow * 0.7, thanks * 0.7), 0, here);
 	}
 }
 

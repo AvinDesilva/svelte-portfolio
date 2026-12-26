@@ -215,7 +215,7 @@ export class Creature {
 	/** Called on every frame, for what it always does. */
 	idle?: (t: number, i: number) => void;
 
-	constructor(protected troop: Troop) {
+	constructor(readonly troop: Troop) {
 		troop.node.add(this.root);
 		troop.animals.push(this);
 	}
@@ -328,7 +328,7 @@ export class Crowd {
 		for (const one of shown) {
 			one.act(t, lit);
 			for (const spot of one.spots) spot.move(t, lit);
-			one.life?.move(t);
+			one.life?.move(t, lit);
 			one.animals.forEach((a, i) => a.idle?.(t, i));
 			one.node.updateMatrixWorld(true);
 		}
