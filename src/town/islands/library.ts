@@ -586,12 +586,16 @@ function furnish(room: Room, crew: Troop) {
 	const climber = new Monkey(crew, { fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
 	climber.place(-0.9, y + 0.7, -2.6, Math.PI);
 	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
+	student.look(0.15);
+	scholar.look(0.15);
+	climber.look(0.4);
 	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
 	typist.place(mx - 0.15, y, mz - 0.73).sit(0.42);
 	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
 	small.size = 0.85;
 	small.place(2.4, y + 0.12, 2.05, 0.9).squat();
 	const smallBook = small.book(ink.gold);
+	small.look(0.7);
 	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
 	teller.place(3.3, y + 0.1, 2.1, -0.9).squat();
 	teller.book('#27597c');
@@ -625,6 +629,7 @@ function furnish(room: Room, crew: Troop) {
 		// Asleep on the table
 		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
 		sleeper.head.rotation.set(0.35, 0, 0.5);
+		sleeper.look(0.2 + Math.sin(t * 1.2) * 0.12, 1);
 		sleeper.reach(0, -1.5, -0.3, 0.2);
 		sleeper.reach(1, -1.5, -0.6, -0.2);
 
@@ -639,6 +644,7 @@ function furnish(room: Room, crew: Troop) {
 		const k = typing ? 1 : 0;
 		typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
 		typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
+		typist.look(typing ? 0.15 : 0.8);
 		typist.head.rotation.set(
 			typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
 			typing ? 0 : Math.sin(t * 2.2) * 0.5,
@@ -647,6 +653,8 @@ function furnish(room: Room, crew: Troop) {
 
 		small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
 		smallBook.rotation.z = Math.sin(t) * 0.05;
+		// Reads aloud
+		teller.look(0.35 + Math.sin(t * 7) * Math.sin(t * 2.3) * 0.35);
 		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
 		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
 	};
@@ -686,7 +694,7 @@ function outdoors(crew: Troop) {
 		think(t);
 		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
 		gardener.reach(1, -0.9, -0.4);
-		gardener.reach(0, -0.2, -0.3);
+		gardener.reach(0, 0.35, -1.5);
 		gardener.head.rotation.x = 0.25;
 		glints.forEach((g, i) => {
 			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);

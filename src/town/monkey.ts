@@ -19,6 +19,15 @@ export interface Look {
 /** How much bigger a monkey is drawn than it is measured below, and how high its hips are. */
 const SIZE = 1.22;
 const HIPS = 0.38;
+/** From the hip to the ankle, and how high the ankle is when the foot is flat on the ground. */
+const LEG = 0.3;
+const ANKLE = HIPS - LEG;
+/** Turns the tail up, to keep it off the ground when sitting low. */
+const TAIL_UP = 0.7;
+/** How far the legs swing when walking. */
+const SWING = 0.6;
+/** Ground that one turn of `stride` covers for each radian, so that a walker's feet stay where they are put. */
+export const PACE = (4 * LEG * Math.sin(SWING) * SIZE) / (Math.PI * 2);
 
 /** One monkey: joints that can be turned, with shapes hung on them. */
 export class Monkey extends Creature {
@@ -31,6 +40,11 @@ export class Monkey extends Creature {
 	hands: [Object3D, Object3D];
 	hips: [Object3D, Object3D];
 	knees: [Object3D, Object3D];
+	ankles: [Object3D, Object3D];
+	private lids: Object3D;
+	private jaw: Object3D;
+	/** How far the eyes are shut between blinks, from 0 to 1. */
+	private drowsy = 0;
 
 	constructor(troop: Troop, look: Look) {
 		super(troop);
@@ -54,9 +68,12 @@ export class Monkey extends Creature {
 		this.hang('ball', head, fur, [0.33, 0.31, 0.3], [0, 0.27, -0.02]);
 		this.hang('ball', head, face, [0.275, 0.17, 0.2], [0, 0.18, 0.12]);
 		this.hang('ball', head, face, [0.23, 0.062, 0.09], [0, 0.17, 0.265]);
-		this.hang('bead', head, '#7d2230', [0.165, 0.085, 0.075], [0, 0.095, 0.275]);
-		this.hang('bead', head, '#f2849a', [0.115, 0.04, 0.06], [0, 0.062, 0.305]);
-		this.hang('bead', head, face, [0.15, 0.035, 0.07], [0, 0.008, 0.265]);
+		// The mouth hangs from the muzzle, and the eyelids from the top of the eyes, so both can shut.
+		this.jaw = this.joint(head, 0, 0.16, 0);
+		this.hang('bead', this.jaw, '#7d2230', [0.165, 0.085, 0.075], [0, -0.065, 0.275]);
+		this.hang('bead', this.jaw, '#f2849a', [0.115, 0.04, 0.06], [0, -0.098, 0.305]);
+		this.hang('bead', this.jaw, face, [0.15, 0.035, 0.07], [0, -0.152, 0.265]);
+		this.lids = this.joint(head, 0, 0.425, 0.25);
 		for (const s of [-1, 1]) {
 			this.hang('ball', head, face, [0.165, 0.18, 0.13], [s * 0.115, 0.31, 0.165]);
 			this.hang('ball', head, fur, [0.2, 0.205, 0.06], [s * 0.46, 0.26, -0.03]);
@@ -66,6 +83,15 @@ export class Monkey extends Creature {
 			this.hang('bead', head, '#6e4413', [0.062, 0.095, 0.03], [s * 0.118, 0.325, 0.286]);
 			this.hang('bead', head, '#2b1807', [0.036, 0.06, 0.025], [s * 0.112, 0.308, 0.297]);
 			this.hang('bead', head, '#fff6e6', [0.017, 0.022, 0.012], [s * 0.112 + 0.02, 0.342, 0.316]);
+			this.hang('bead', this.lids, face, [0.076, 0.11, 0.09], [s * 0.118, -0.1, 0.012]);
+			this.hang(
+				'brow',
+				this.lids,
+				'#3a2208',
+				[0.055, 0.045, 0.06],
+				[s * 0.118, -0.075, 0.1],
+				[0, 0, Math.PI]
+			);
 			if (!cap)
 				this.hang(
 					'brow',
@@ -103,8 +129,9 @@ export class Monkey extends Creature {
 				this.body.add(a);
 				a.add(b);
 				b.add(end);
-				this.hang('limb', a, c1, [thick, long, thick]);
-				this.hang('limb', b, c2, [thick * 0.92, long, thick * 0.92]);
+				// A limb is rounded off beyond its length, so it is made shorter to end inside the next joint.
+				this.hang('limb', a, c1, [thick, long * 0.75, thick]);
+				this.hang('limb', b, c2, [thick * 0.92, long * 0.75, thick * 0.92]);
 				return [a, b, end];
 			});
 			return [0, 1, 2].map((k) => [pairs[0][k], pairs[1][k]]) as [Object3D, Object3D][];
@@ -117,12 +144,32 @@ export class Monkey extends Creature {
 			bib && top ? top : (top ?? fur),
 			fur
 		);
-		[this.hips, this.knees] = joints(0.12, 0, 0.15, 0.15, bib ?? fur, bib ?? fur);
+		[this.hips, this.knees, this.ankles] = joints(0.12, 0, 0.15, 0.15, bib ?? fur, bib ?? fur);
 		// Long arms end in big hands, short legs in big feet.
 		for (const h of this.hands) this.hang('bead', h, face, [0.105, 0.115, 0.1]);
-		for (const k of this.knees) this.hang('bead', k, face, [0.095, 0.055, 0.16], [0, -0.18, 0.06]);
+		for (const a of this.ankles) this.hang('bead', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
 		this.hang('shade', this.root, '#041a2b', [1, 1, 1], [0, 0.02, 0]);
-		this.idle = (t, i) => (this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.45);
+		this.look();
+		this.idle = (t, i) => {
+			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.45;
+			// A blink every few seconds, each monkey in its own time
+			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
+			this.shut(Math.max(this.drowsy, blink));
+		};
+	}
+
+	private shut(k: number) {
+		// Open lids shrink to nothing, or they would show as a line above the eyes.
+		if (k > 0.05) this.lids.scale.set(1, k, 1);
+		else this.lids.scale.setScalar(0.0001);
+	}
+
+	/** Changes the face: how wide the mouth is open and how far the eyes are shut, both from 0 to 1. */
+	look(mouth = 1, drowsy = 0) {
+		this.jaw.scale.y = 0.2 + mouth * 0.8;
+		this.drowsy = drowsy;
+		this.shut(drowsy);
+		return this;
 	}
 
 	/** Sits with the hips at `height` above the monkey's own floor, whatever its size. */
@@ -130,16 +177,18 @@ export class Monkey extends Creature {
 		this.body.position.y = (height * 1.16) / SIZE + 0.04;
 		for (const h of this.hips) h.rotation.x = -1.45;
 		for (const k of this.knees) k.rotation.x = 1.45;
+		if (height < 0.3) this.tail.rotation.x = TAIL_UP;
 		return this;
 	}
 
 	/** Sits on the ground with the knees up. */
 	squat() {
-		this.body.position.y = 0.12;
+		this.body.position.y = 0.155;
 		for (const s of [0, 1] as const) {
 			this.hips[s].rotation.set(-2.1, 0, (s ? 1 : -1) * 0.3);
 			this.knees[s].rotation.x = 1.9;
 		}
+		this.tail.rotation.x = TAIL_UP;
 		return this;
 	}
 
@@ -148,14 +197,30 @@ export class Monkey extends Creature {
 		this.elbows[side].rotation.x = elbow;
 	}
 
-	stride(phase: number, amount = 0.55) {
+	/**
+	 * One moment of a walk. A foot on the ground goes back at an even speed, stays flat and carries the body,
+	 * while the other one is lifted forward.
+	 */
+	stride(phase: number) {
 		for (const s of [0, 1] as const) {
-			const swing = Math.sin(phase + s * Math.PI);
-			this.hips[s].rotation.x = swing * amount;
-			this.knees[s].rotation.x = Math.max(0, -Math.cos(phase + s * Math.PI)) * amount;
+			const p = phase + s * Math.PI;
+			const lift = Math.max(0, -Math.cos(p));
+			// From 1 behind the body to -1 in front of it
+			const along = lift ? Math.sin(p) : Math.asin(Math.sin(p)) / (Math.PI / 2);
+			const hip = Math.asin(along * Math.sin(SWING));
+			this.hips[s].rotation.x = hip;
+			this.knees[s].rotation.x = lift;
+			this.ankles[s].rotation.x = -hip - lift;
+			if (!lift) this.body.position.y = ANKLE + LEG * Math.cos(hip);
 		}
-		this.body.position.y = HIPS + Math.abs(Math.cos(phase)) * 0.04;
-		this.body.rotation.z = Math.sin(phase) * 0.06;
+		this.body.rotation.z = Math.sin(phase) * 0.04;
+	}
+
+	/** Swings an arm along with the opposite leg. The elbow bends enough to keep the long arm off the ground. */
+	swing(side: 0 | 1, phase: number) {
+		const s = side ? 1 : -1;
+		const back = Math.sin(phase) * s;
+		this.reach(side, back * 0.5, -1.25 - back * 0.4, s * 0.22);
 	}
 
 	/** An open book held in both hands. */
@@ -179,9 +244,12 @@ export class Monkey extends Creature {
 					[s * 0.105, 0.07 - i * 0.06, 0.013]
 				);
 		}
-		this.reach(0, -0.45, -0.95, 0.1);
-		this.reach(1, -0.45, -0.95, -0.1);
+		// On the ground the hands have to stay higher.
+		const [arm, elbow] = this.body.position.y < 0.2 ? [-0.95, -0.5] : [-0.45, -0.95];
+		this.reach(0, arm, elbow, 0.1);
+		this.reach(1, arm, elbow, -0.1);
 		this.head.rotation.x = 0.22;
+		this.look(0.15);
 		return held;
 	}
 }

@@ -146,11 +146,12 @@ export function pelican(crew: Troop, spot: Vector3) {
 			keeper.reach(1, -0.95, -0.5, -0.15);
 		} else {
 			const out = landed ? smooth((t - LANDS - 1) * 1.5) : 0;
-			keeper.reach(0, -0.1 - out * 0.9, -0.3, -0.1);
+			const [arm, elbow] = [0.2 - out * 1.2, -1.35 + out * 1.05];
+			keeper.reach(0, arm, elbow, -0.1);
 			keeper.reach(
 				1,
-				wave ? -2.7 : -0.1 - out * 0.9,
-				-0.3,
+				wave ? -2.7 : arm,
+				wave ? -0.3 : elbow,
 				wave ? 0.25 + Math.sin(t * 8) * 0.3 : 0.1
 			);
 		}

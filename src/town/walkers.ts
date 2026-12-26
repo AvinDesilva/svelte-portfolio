@@ -2,7 +2,7 @@ import { Vector3, type CatmullRomCurve3 } from 'three';
 import type { Troop } from './crowd';
 import { ink } from './kit';
 import { floorAt, ground, loads, rounds } from './map';
-import { Monkey } from './monkey';
+import { Monkey, PACE } from './monkey';
 
 /** Even steps along a curve, worked out once. Finding a place on it then costs the same however long it is. */
 export class Track {
@@ -41,12 +41,14 @@ export interface Walker {
 /** Sends a monkey around a round that stays on its own island. */
 export function stroll(w: Walker, height = floorAt) {
 	const track = new Track(w.round);
+	// As many steps as the way needs, so the feet don't slide
+	const rate = w.round.getLength() / w.lap / PACE;
 	const p = new Vector3();
 	return (t: number) => {
 		const facing = track.at((w.start + t / w.lap) % 1, p);
-		const step = t * 5 + w.start * 20;
+		const step = t * rate + w.start * 20;
 		w.who.place(p.x, height(p.x, p.z), p.z, facing);
-		w.who.stride(step, 0.6);
+		w.who.stride(step);
 		w.who.head.rotation.x = -0.08;
 		w.arms(w.who, step);
 		w.carry?.(t, p.x);
@@ -60,8 +62,8 @@ export function travellers(crew: Troop) {
 		who.reach(1, -0.95, -0.5, -0.15);
 	};
 	const free = (who: Monkey, step: number) => {
-		who.reach(0, Math.sin(step) * 0.55, -0.15, -0.22);
-		who.reach(1, -Math.sin(step) * 0.55, -0.15, 0.22);
+		who.swing(0, step);
+		who.swing(1, step);
 	};
 
 	// Carries planks to the library's side and brings an idea back, from one half of the mind to the other.
@@ -109,7 +111,7 @@ export function travellers(crew: Troop) {
 			lap: 96,
 			start: 0.82,
 			arms(who, step) {
-				who.reach(0, Math.sin(step) * 0.5, -0.15, -0.2);
+				who.swing(0, step);
 				who.reach(1, -0.75 + Math.sin(step) * 0.2, -0.5, 0.15);
 			}
 		},

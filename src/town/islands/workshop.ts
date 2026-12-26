@@ -111,6 +111,10 @@ function landscape(b: Batch, glow: Batch) {
 	});
 }
 
+/** How wide the mouth is while eating: open for the bite, from 0 to 1, and chewing after it. */
+const chew = (bite: number, t: number) =>
+	bite > 0.7 ? (bite - 0.7) / 0.3 : 0.15 + Math.max(0, Math.sin(t * 9)) * 0.2;
+
 /** What stands in the workshop, and what its monkeys do there. */
 function furnish(room: Room, crew: Troop) {
 	const { b, glow } = room;
@@ -472,6 +476,10 @@ function furnish(room: Room, crew: Troop) {
 		[0, 1.57, 0]
 	);
 
+	// Busy ones keep their mouths nearly shut.
+	for (const who of [judge, carver, drafter, climber]) who.look(0.15);
+	for (const who of [player, counter, planer]) who.look(0.4);
+
 	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
 	return (t: number, lit: number) => {
@@ -509,13 +517,15 @@ function furnish(room: Room, crew: Troop) {
 		const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
 		hammerer.reach(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
 		hammerer.reach(0, -1.15, -0.25);
+		hammerer.look(0.2 + swing * 0.5);
 		const tap = Math.abs(Math.sin(t * 3.4));
 		climber.reach(1, -0.5 - tap * 0.7, -0.7);
 		climber.reach(0, -0.5, -0.5);
 		climber.head.rotation.x = 0.35;
 		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
 		snacker.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
-		snacker.reach(0, 0.1, -0.2);
+		snacker.look(chew(bite, t));
+		snacker.reach(0, 0.3, -1.9);
 		snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.3;
 
 		smoke.forEach((s, i) => {
@@ -536,8 +546,10 @@ function outdoors(crew: Troop) {
 		lap: 30,
 		start: 0.35,
 		arms(who, step) {
-			who.reach(0, Math.sin(step) * 0.6, -0.4);
-			who.reach(1, -0.1, -0.1);
+			who.swing(0, step);
+			// The long arm folds up, so the box clears the ground, and the wrist keeps it level.
+			who.reach(1, 0.6, -2.1);
+			who.hands[1].rotation.x = 1.5;
 		}
 	});
 	const outside = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
@@ -554,6 +566,7 @@ function outdoors(crew: Troop) {
 		[0, 0, 0.08],
 		[0, 1.57, 0]
 	);
+	lookout.reach(0, 0.5, -2.3);
 	// Swinging on a vine from the tree's longest bough
 	const swing = new Object3D();
 	swing.position.copy(swingFrom);
@@ -568,6 +581,7 @@ function outdoors(crew: Troop) {
 		outside.head.rotation.y = Math.sin(t * 0.7) * 0.3;
 		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
 		lookout.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		lookout.look(chew(bite, t));
 		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.7;
 		for (const s of [0, 1] as const)
 			lookout.knees[s].rotation.x = 1.3 + Math.sin(t * 2 + s * 3) * 0.25;
