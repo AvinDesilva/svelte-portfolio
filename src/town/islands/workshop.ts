@@ -559,11 +559,18 @@ function outdoors(crew: Troop) {
 	crew.node.add(swing);
 	const swinger = new Monkey(crew, { fur: '#a2673a' });
 	swing.add(swinger.root);
-	// The vine runs past the ear and through the hand, straight up to the bough.
-	const grip = { x: 0.7, y: 0.64, z: 0.25 };
-	swinger.root.position.set(-grip.x * swinger.size, -2.35, -grip.z * swinger.size);
-	swinger.hang('limb', swinger.body, ink.leaf, [0.04, 0.87, 0.04], [grip.x, 1.15, grip.z]);
-	swinger.grab(1, grip.x, grip.y, grip.z);
+	swinger.aloft();
+	// The vine runs through the hand, straight up to the bough, and a bit further down.
+	const VINE = 1.05;
+	const vine = swinger.joint(swinger.root);
+	const reach = (VINE + 0.2) / swinger.size / 2;
+	swinger.hang(
+		'limb',
+		vine,
+		ink.leaf,
+		[0.04, reach, 0.04],
+		[0, VINE / swinger.size - reach / 2, 0]
+	);
 	swinger.look(0.9, 0, 0.7);
 
 	return (t: number) => {
@@ -575,6 +582,8 @@ function outdoors(crew: Troop) {
 		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4 * (1 - bite);
 		for (const s of [0, 1] as const) lookout.ankles[s].rotation.x = Math.sin(t * 2 + s * 3) * 0.14;
 		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
+		// The body trails a little behind the vine
+		swinger.dangle(1, VINE, -0.28 + Math.sin(t * 1.5 - 0.7) * 0.16, vine);
 		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.33, -0.3, -0.5);
 		swinger.hips[0].rotation.x = Math.sin(t * 1.5 + 0.5) * 0.4;
 		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.28 - 0.3;

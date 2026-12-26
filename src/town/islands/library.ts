@@ -603,6 +603,7 @@ function furnish(room: Room, crew: Troop) {
 	hanger.place(perch.x, perch.y, perch.z);
 	hanger.root.rotation.z = Math.PI;
 	hanger.body.position.y = 0.42;
+	hanger.aloft();
 	hanger.book('#3f8a5c');
 
 	return (t: number) => {

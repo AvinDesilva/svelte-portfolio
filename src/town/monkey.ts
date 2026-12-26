@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
-import { ARM, Creature, type Part, type Size, type Troop } from './crowd';
+import { ARM, Creature, type Part, type Size, type Troop, TUFT } from './crowd';
 import { MOUTH, onFace, SKULL } from './face';
 
 export interface Look {
@@ -15,7 +15,12 @@ export interface Look {
 	glasses?: boolean;
 	/** Tufts of hair, as on a tamarin. */
 	mane?: string;
+	/** Left out, the monkeys of a troop take turns. */
+	tail?: Tail;
 }
+
+const TAILS = ['tailHook', 'tailCoil', 'tailWave'] as const;
+export type Tail = (typeof TAILS)[number];
 
 /** How much bigger a monkey is drawn than it is measured below, and how high its hips are. */
 const SIZE = 1.22;
@@ -82,6 +87,7 @@ export class Monkey extends Creature {
 	ears: [Object3D, Object3D];
 	/** Holds the hair or hat, and turns where it sits on the head. */
 	private crown: Object3D;
+	private shade: Object3D;
 	private hat: boolean;
 	private lids: Object3D;
 	private jaw: Object3D;
@@ -168,7 +174,18 @@ export class Monkey extends Creature {
 		}
 		this.tail = this.joint(this.body, 0, 0, -0.19);
 		this.tail.scale.setScalar(1.15);
-		this.hang('tail', this.tail, fur, [1.1, 1.25, 1.1]);
+		const shape = look.tail ?? TAILS[(troop.animals.length + 2) % TAILS.length];
+		const long: Size = [1.1, 1.25, 1.1];
+		this.hang(shape, this.tail, fur, long);
+		if (shape === 'tailWave')
+			this.hang(
+				'dot',
+				this.tail,
+				look.mane ?? fur,
+				[0.09, 0.13, 0.09],
+				[0, TUFT[0] * long[1], TUFT[1] * long[2]],
+				[-0.8, 0, 0]
+			);
 
 		const joints = (w: number, y: number, long: number, thick: number, c1: string, c2: string) => {
 			const pairs = [-1, 1].map((s) => {
@@ -204,7 +221,8 @@ export class Monkey extends Creature {
 		// Long arms end in big hands, short legs in big feet.
 		for (const h of this.hands) this.hang('dot', h, face, [0.105, 0.115, 0.1]);
 		for (const a of this.ankles) this.hang('dot', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
-		this.hang('shade', this.root, '#041a2b', [1, 1, 1], [0, 0.02, 0]);
+		this.shade = this.joint(this.root, 0, 0.02, 0);
+		this.hang('shade', this.shade, '#041a2b', [1, 1, 1]);
 		this.look();
 		this.idle = (t, i) => {
 			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.25;
@@ -409,6 +427,33 @@ export class Monkey extends Creature {
 			.applyQuaternion(turned);
 		this.grab(side, point.x, point.y, point.z);
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
+	}
+
+	/** Takes away the shadow under the feet, for a monkey that isn't on the ground. */
+	aloft() {
+		this.shade.scale.setScalar(0.0001);
+		return this;
+	}
+
+	/**
+	 * Hangs its whole weight from one straight arm, `long` below where it was placed on, with the body tipped by `lean`.
+	 * `held` moves to the hand, for what it hangs from.
+	 */
+	dangle(side: 0 | 1, long: number, lean: number, held: Object3D) {
+		const { body, root } = this;
+		const s = side ? 1 : -1;
+		// Under the hand as far as the head allows, and the head makes room
+		body.rotation.set(lean, 0, s * 0.35);
+		this.head.rotation.set(0.12 - lean * 0.5, 0, s * 0.2);
+		// Past the front of the ear
+		const hand = tip
+			.set(s * 0.45, 0.8, 0.4)
+			.setLength(ARM * 1.985)
+			.add(this.arms[side].position);
+		this.grab(side, hand.x, hand.y, hand.z);
+		held.position.copy(hand).applyQuaternion(body.quaternion).add(body.position);
+		root.position.copy(held.position).multiplyScalar(-this.size);
+		root.position.y -= long;
 	}
 
 	/** Remembers how the arms are now. Pose them again and call `mix` to go from the one to the other. */
