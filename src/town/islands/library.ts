@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import type { Troop } from '../crowd';
+import { spell } from '../ease';
 import {
 	bench,
 	crate,
@@ -613,17 +614,17 @@ function furnish(room: Room, crew: Troop) {
 		scholar.work(0, -0.7, -1.7, 0.2);
 		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.17, 0);
 
-		const write = t % 6 < 4.2;
+		const write = spell(t, 6, 4.2);
 		student.work(0, -0.85, -0.6, -0.2);
 		student.work(
 			1,
-			-0.9 + (write ? Math.sin(t * 9) * 0.028 : -0.06),
+			-0.96 + write * (0.06 + Math.sin(t * 9) * 0.028),
 			-0.6,
-			write ? Math.sin(t * 4) * 0.055 : 0
+			write * Math.sin(t * 4) * 0.055
 		);
 		student.body.rotation.x = 0.14;
-		student.look(0, 0, write ? -0.3 : 0.6);
-		student.head.rotation.x = write ? 0.27 : -0.03;
+		student.look(0, 0, 0.6 - write * 0.9);
+		student.head.rotation.x = write * 0.3 - 0.03;
 		// Asleep on the table
 		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.014;
 		sleeper.head.rotation.set(0.35, 0, 0.5);
@@ -638,15 +639,14 @@ function furnish(room: Room, crew: Troop) {
 		climber.knees[1].rotation.x = 0.9;
 		climber.head.rotation.x = -0.25;
 
-		const typing = t % 9 < 6.5;
-		const k = typing ? 1 : 0;
-		typist.work(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.12, -0.5);
-		typist.work(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.12, -0.5);
+		const typing = spell(t, 9, 6.5);
+		typist.work(0, -0.95 + typing * Math.max(0, Math.sin(t * 13)) * -0.12, -0.5);
+		typist.work(1, -0.95 + typing * Math.max(0, Math.sin(t * 11 + 2)) * -0.12, -0.5);
 		// Listens up when it stops to think
-		typist.look(0, 0, typing ? -0.3 : 0.7);
+		typist.look(0, 0, 0.7 - typing);
 		typist.head.rotation.set(
-			typing ? 0.16 + Math.sin(t * 6) * 0.022 : -0.01,
-			typing ? 0 : Math.sin(t * 2.2) * 0.28,
+			typing * (0.17 + Math.sin(t * 6) * 0.022) - 0.01,
+			(1 - typing) * Math.sin(t * 2.2) * 0.28,
 			0
 		);
 

@@ -53,6 +53,8 @@ const held = new Quaternion();
 const angles = new Euler();
 const point = new Vector3();
 const tip = new Vector3();
+/** The arms as `keep` found them: both arms, both elbows and both hands. */
+const kept = Array.from({ length: 6 }, () => new Quaternion());
 const upright = new Matrix4();
 
 /** Where a foot is in its step: how high it is lifted, and from 1 behind the body to -1 in front of it. */
@@ -407,6 +409,24 @@ export class Monkey extends Creature {
 			.applyQuaternion(turned);
 		this.grab(side, point.x, point.y, point.z);
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
+	}
+
+	/** Remembers how the arms are now. Pose them again and call `mix` to go from the one to the other. */
+	keep() {
+		for (const s of [0, 1] as const) {
+			kept[s].copy(this.arms[s].quaternion);
+			kept[s + 2].copy(this.elbows[s].quaternion);
+			kept[s + 4].copy(this.hands[s].quaternion);
+		}
+	}
+
+	/** Puts the arms between the pose from `keep`, at 0, and the one they have now, at 1. */
+	mix(k: number) {
+		for (const s of [0, 1] as const) {
+			this.arms[s].quaternion.slerp(kept[s], 1 - k);
+			this.elbows[s].quaternion.slerp(kept[s + 2], 1 - k);
+			this.hands[s].quaternion.slerp(kept[s + 4], 1 - k);
+		}
 	}
 
 	/** Turns a hand the way the body faces, whatever its arm does. */

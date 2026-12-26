@@ -1,5 +1,6 @@
 import { Vector3, type CatmullRomCurve3 } from 'three';
 import type { Troop } from './crowd';
+import { smooth } from './ease';
 import { ink } from './kit';
 import { floorAt, ground, loads, rounds } from './map';
 import { Monkey, PACE } from './monkey';
@@ -67,7 +68,7 @@ const HOBBLE = Math.PI * 4;
 /** The part of that time in which the stick is in the air. */
 const AIR = 0.36;
 /** How much the walk slows down while the stick is in the air, and speeds up on the pull. */
-const SURGE = 0.75;
+const SURGE = 0.6;
 /** Where the tip is put down and where the hand is then, and how far the hand comes back on the pull. */
 const [FRONT, REACH, PULL] = [0.52, 0.42, 0.4];
 
@@ -89,7 +90,7 @@ function leanOnStick(who: Monkey, step: number, _x: number, even: number) {
 		who.stick(
 			1,
 			FRONT - way * (1 - on),
-			Math.sin(q * Math.PI) * 0.13,
+			Math.sin(q * Math.PI) ** 2 * 0.14,
 			REACH - PULL * (1 - on),
 			STICK,
 			0.03
@@ -122,7 +123,8 @@ export function travellers(crew: Troop) {
 	const plank = courier.joint(courier.body, 0.33, 0.335, 0.1);
 	courier.hang('box', plank, ink.woodLight, [0.2, 0.042, 1.3], [0, -0.023, 0.05]);
 	courier.hang('box', plank, ink.woodTop, [0.19, 0.042, 1.3], [0, 0.023, -0.05]);
-	const atLibrary = (x: number) => x > 6.5;
+	/** From 0 on the workshop's side to 1 on the library's. */
+	const across = (x: number) => smooth((x - 5.8) / 1.4);
 
 	const porter = new Monkey(crew, { fur: '#4a3226', top: '#3b8f96', cap: ink.red });
 	for (let i = 0; i < 4; i++)
@@ -173,14 +175,19 @@ export function travellers(crew: Troop) {
 			lap: 107,
 			start: 0.18,
 			arms(who, step, x) {
-				if (atLibrary(x)) return lantern(who);
+				const over = across(x);
 				who.swing(0, step);
 				who.grab(1, 0.33, 0.2, 0.36);
+				if (!over) return;
+				who.keep();
+				lantern(who);
+				who.mix(over);
 			},
 			carry(t, x) {
-				const out = atLibrary(x);
-				idea.scale.setScalar(out ? 0.19 + Math.sin(t * 3) * 0.02 : 0.0001);
-				plank.scale.setScalar(out ? 0.0001 : 1);
+				// The planks are gone before the idea lights up
+				const over = across(x);
+				idea.scale.setScalar(Math.max(0.0001, (over * 2 - 1) * (0.19 + Math.sin(t * 3) * 0.02)));
+				plank.scale.setScalar(Math.max(0.0001, 1 - over * 2));
 			}
 		},
 		{ who: porter, round: rounds.both, lap: 107, start: 0.6, arms: under(0.02) },
