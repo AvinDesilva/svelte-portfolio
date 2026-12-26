@@ -262,6 +262,7 @@ article h3 {
 	line-height: 1.35;
 }
 #stage,
+#steer,
 #dice,
 #mood {
 	display: none;
@@ -460,6 +461,91 @@ section h2 + p {
 	display: none;
 }
 
+/* A small button that opens into see-through ones, which move, turn and zoom the islands */
+.live #steer {
+	--key: 38px;
+	position: fixed;
+	z-index: 1;
+	right: 12px;
+	bottom: max(12px, env(safe-area-inset-bottom, 0px));
+	display: grid;
+	grid-template-columns: repeat(3, var(--key));
+	overflow: hidden;
+	border: 1.5px solid color-mix(in srgb, var(--sand) 55%, transparent);
+	border-radius: 14px;
+	background: color-mix(in srgb, var(--panel) 40%, transparent);
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+#steer button {
+	display: grid;
+	place-items: center;
+	height: var(--key);
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font: inherit;
+	font-size: 0.875rem;
+	font-weight: 650;
+	text-shadow: 0 0 6px var(--sky);
+	cursor: pointer;
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+}
+#steer button:active {
+	background: color-mix(in srgb, var(--sand) 32%, transparent);
+}
+@media (hover: hover) {
+	#steer button:hover {
+		background: color-mix(in srgb, var(--sand) 20%, transparent);
+	}
+}
+#steer button:focus-visible {
+	outline-offset: -3px;
+}
+#steer svg {
+	width: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	filter: drop-shadow(0 0 3px var(--sky));
+}
+#steer #flat {
+	grid-column: span 2;
+}
+/* Closed, only the button that opens it is there. */
+#steer:not(.open) {
+	--key: 44px;
+	grid-template-columns: var(--key);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--panel) 62%, transparent);
+}
+#steer:not(.open) button:not(.opener),
+#steer:not(.open) .less,
+#steer.open .more {
+	display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	#steer.open {
+		transform-origin: 100% 100%;
+		animation: unfold 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+	}
+	@keyframes unfold {
+		from {
+			opacity: 0.3;
+			transform: scale(0.35);
+		}
+	}
+}
+.inside #steer {
+	right: calc(min(27rem, 46vw) + 12px);
+}
+
 @media (max-width: 720px) {
 	.live header {
 		top: 0;
@@ -545,6 +631,28 @@ section h2 + p {
 		top: 122px;
 		right: 2px;
 		width: 116px;
+	}
+}
+@media (max-width: 720px), (max-height: 500px) {
+	#stage .tag span {
+		padding: 7px 11px 8px;
+		font-size: 0.95rem;
+	}
+}
+/* The card covers the bottom, so the button goes where the heading was, and opens downwards. */
+@media (max-width: 720px) {
+	.inside #steer {
+		top: max(8px, env(safe-area-inset-top, 0px));
+		right: auto;
+		bottom: auto;
+		left: 8px;
+		transform-origin: 0 0;
+	}
+	.inside #steer .opener {
+		order: -2;
+	}
+	.inside #steer #flat {
+		order: -1;
 	}
 }
 /* Nothing slides or fades while the page is still being set up. */

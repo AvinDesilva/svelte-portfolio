@@ -8,6 +8,10 @@ interface Options {
 	/** Where the middle of the view is on the screen. */
 	middle: () => { cx: number; cy: number };
 	onTap: (e: PointerEvent) => void;
+	/** How far the view can be tilted by hand, down and up. */
+	tilts: [number, number];
+	/** The last finger was lifted after a drag. */
+	onLetGo: () => void;
 	/** The mouse moved over the canvas, or left it. */
 	onHover: (e: PointerEvent | null) => void;
 	/** Something is about to move. */
@@ -79,7 +83,9 @@ export function createControls(o: Options) {
 			// Dragging across the whole screen turns the islands a little over halfway round.
 			const by = (-dx / clamp(canvas.clientWidth, 320, 900)) * 3.6;
 			hand.turn += by;
-			hand.tilt = clamp(hand.tilt + dy * 0.003, -0.22, 0.55);
+			// A phone held sideways leaves less room to drag, so there it takes less.
+			const steep = 0.003 * clamp(800 / canvas.clientHeight, 1, 1.7);
+			hand.tilt = clamp(hand.tilt + dy * steep, ...o.tilts);
 			const gap = Math.max(8, e.timeStamp - lastMove);
 			glide = glide * 0.6 + clamp((by / gap) * 1000, -7, 7) * 0.4;
 		} else {
@@ -102,6 +108,7 @@ export function createControls(o: Options) {
 		if (e.type === 'pointerup' && !moved && e.target === canvas) {
 			o.onTap(e);
 		}
+		if (moved && !fingers.size) o.onLetGo();
 		o.wake(2500);
 	};
 	stage.addEventListener('pointerup', release);
@@ -143,6 +150,22 @@ export function createControls(o: Options) {
 			if (fingers.size || !gliding()) return;
 			hand.turn += glide * dt;
 			glide *= Math.exp(-dt * 3.2);
+		},
+		/** Moves the view by this many pixels. */
+		move(x: number, y: number) {
+			hand.x += x;
+			hand.y += y;
+			keepNear();
+		},
+		/** Zooms on what is in the middle of the view. */
+		zoom(by: number) {
+			const { cx, cy } = o.middle();
+			const box = canvas.getBoundingClientRect();
+			zoomAt(box.left + cx - hand.x, box.top + cy - hand.y, by);
+		},
+		/** Stops the turning that goes on after a swipe. */
+		halt() {
+			glide = 0;
 		},
 		reset() {
 			glide = 0;
