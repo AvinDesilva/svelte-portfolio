@@ -463,6 +463,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [ax - 0.5, y, az + 0.98],
 		facing: Math.PI,
 		door: 'battle',
+		fills: 'play',
 		act(who, t) {
 			const think = Math.sin(t * 0.9);
 			who.work(1, -1.1 + Math.max(0, think) * -0.2, -0.4);
@@ -479,6 +480,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [ax + 1.45, y, az],
 		facing: -quarter,
 		door: 'judge',
+		fills: 'play',
 		tool: card,
 		settle: (who) => who.look(0, 0, 0.4),
 		act(who, t) {
@@ -495,6 +497,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [2.75, y, -0.88],
 		facing: Math.PI,
 		door: 'coins',
+		fills: 'learn',
 		tool: coin,
 		act(who, t) {
 			const c = (t * 0.45) % 1;
@@ -512,6 +515,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [-2.45, y, 1.18],
 		facing: 0,
 		door: 'planing',
+		fills: 'make',
 		tool: plane,
 		settle: careful,
 		act(who, t) {
@@ -530,6 +534,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [-3.3, y, 3.0],
 		facing: Math.PI,
 		door: 'carving',
+		fills: 'make',
 		tool: chisel,
 		settle: careful,
 		act(who, t) {
@@ -548,6 +553,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [-3.75, y, 0.35],
 		facing: -quarter,
 		door: 'drawing',
+		fills: 'learn',
 		tool: pencil,
 		settle: careful,
 		act(who, t) {
@@ -566,6 +572,7 @@ function furnish(room: Room, crew: Troop) {
 		at: [hx + 1.35, y, hz + 0.35],
 		facing: -quarter,
 		door: 'hammering',
+		fills: 'make',
 		tool: hammer,
 		act(who, t) {
 			const beat = (t * 1.5) % 1;
@@ -620,6 +627,7 @@ function outdoors(crew: Troop) {
 		at: [-0.8, 0, 6.5],
 		facing: 0.7,
 		door: 'grass',
+		fills: 'rest',
 		tool: bookTool(crew, ink.navy, -1.5, 0.04, 6.35),
 		settle(who) {
 			who.squat().holdBook();

@@ -1,6 +1,7 @@
 /**
  * Tries out what the monkeys do, without drawing it, and fails when something can't work. Run with `npm run trial`.
- * Every monkey tries every spot, and every way is checked for furniture. It takes a few seconds.
+ * Every monkey tries every spot, every way is checked for furniture, and then the islands live for two hours.
+ * It takes about ten seconds.
  */
 import { createServer } from 'vite';
 
@@ -11,6 +12,12 @@ const DRY = 0.25;
 /** Furthest that a hand or the head may move in one picture while a monkey settles in, at 60 a second. */
 const JUMP = 0.12;
 const SETTLE = 1;
+/** Seconds of island life to play, and how many of them are watched picture by picture, at 30 a second. */
+const LIFE = 7200;
+const WATCHED = 300;
+/** Furthest that a head may get from one picture to the next, and longest that a monkey may be bored, in seconds. */
+const LEAP = 0.14;
+const BORED = 420;
 
 const vite = await createServer({
 	server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -84,6 +91,8 @@ try {
 	const { Batch, ink } = await load('kit');
 	const { Troop } = await load('crowd');
 	const { Monkey } = await load('monkey');
+	const { placeOf, touch } = await load('life');
+	const { travellers } = await load('walkers');
 	const { Color, Vector3 } = await vite.ssrLoadModule('three');
 	const network = trails();
 	const doors = [];
@@ -159,7 +168,7 @@ try {
 					before.leave();
 					const stood = who.stand().place(0, 0, 0).stance();
 					check(like(stood, plain), `${island.name}: stands oddly after ${before.job.name}`);
-					spot.take(who, SETTLE);
+					spot.take(who, SETTLE, 20 - SETTLE);
 					let last = null;
 					let from = null;
 					for (let i = 0; i <= SETTLE * 60 + 1; i++) {
@@ -199,6 +208,93 @@ try {
 	for (const from of doors)
 		for (const to of doors) check(network.route(from, to), `No way from ${from} to ${to}`);
 	console.table(rows);
+
+	// The life on each island, with the walkers coming through
+	const walk = travellers(new Troop());
+	const days = [];
+	for (const island of islands) {
+		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
+		const crew = new Troop(island.at, 10);
+		const live = island.furnish(parts, crew);
+		const { life } = crew;
+		if (!life) continue;
+		life.meet(walk.foresee);
+		for (const spot of crew.spots) {
+			const p = placeOf(spot);
+			for (const other of crew.spots)
+				check(
+					other === spot || !touch(p, placeOf(other)),
+					`${island.name}: ${spot.job.name} is too close to ${other.job.name}`
+				);
+		}
+		const { residents } = life;
+		const places = residents.map(() => ({ x: 0, z: 0, facing: 0 }));
+		const used = new Set();
+		const trips = new Set();
+		let swaps = 0;
+		let bored = 0;
+		let closest = Infinity;
+		const names = residents.map((_, i) => `monkey ${i + 1}`);
+		const watch = (t) => {
+			life.think(t);
+			residents.forEach((one, i) => {
+				one.where(t, places[i]);
+				if (one.spot && !one.trip) used.add(one.spot.job.name);
+				if (one.trip && !trips.has(one.trip)) {
+					trips.add(one.trip);
+					if (one.wants ?? one.next?.wants) swaps++;
+				}
+				if (!one.trip) bored = Math.max(bored, t - one.until);
+				for (let j = 0; j < i; j++) {
+					const far = Math.hypot(places[i].x - places[j].x, places[i].z - places[j].z);
+					closest = Math.min(closest, far);
+					check(far > 0.9, `${island.name}: ${names[j]} walks into ${names[i]} at ${t.toFixed(1)}`);
+				}
+			});
+			for (const { x, z } of walk.foresee(t))
+				places.forEach((p, i) =>
+					check(
+						Math.hypot(p.x + island.at.x - x, p.z + island.at.z - z) > 1.1,
+						`${island.name}: ${names[i]} is in the way of a walker at ${t.toFixed(1)}`
+					)
+				);
+			const taken = residents.map((one) => one.spot).filter(Boolean);
+			check(new Set(taken).size === taken.length, `${island.name}: two at one spot`);
+		};
+		let last = null;
+		let t = 2;
+		for (; t < WATCHED; t += 1 / 30) {
+			watch(t);
+			live(t, 1);
+			for (const spot of crew.spots) spot.move(t);
+			life.move(t);
+			const heads = residents.map(({ who }) => {
+				who.root.updateMatrixWorld(true);
+				return who.head.getWorldPosition(new Vector3());
+			});
+			heads.forEach((p, i) => {
+				const far = last ? p.distanceTo(last[i]) : 0;
+				check(
+					far < LEAP,
+					`${island.name}: ${names[i]} jumps by ${far.toFixed(2)} at ${t.toFixed(1)}`
+				);
+			});
+			last = heads;
+		}
+		for (; t < LIFE; t += 0.2) watch(t);
+		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
+		for (const { job } of crew.spots)
+			check(used.has(job.name), `${island.name}: nobody ever goes to ${job.name}`);
+		days.push({
+			name: island.name,
+			monkeys: residents.length,
+			trips: trips.size,
+			'to a taken spot': swaps,
+			closest: +closest.toFixed(2),
+			'longest bored': Math.round(bored)
+		});
+	}
+	console.table(days);
 } finally {
 	await vite.close();
 }
@@ -208,4 +304,4 @@ if (problems.length) {
 	console.error(`Doesn't work yet:\n- ${once.join('\n- ')}`);
 	process.exit(1);
 }
-console.log('Every spot and way works.');
+console.log('Every spot and way works, and nobody bumps into anyone.');

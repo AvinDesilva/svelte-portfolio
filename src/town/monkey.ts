@@ -125,6 +125,10 @@ export class Monkey extends Creature {
 	private trail = new Vector3();
 	private pull = new Vector3();
 	private then = -1;
+	/** Where the tail and the ears should go to be out of someone's way, and how far they have got. */
+	private dodging = { tail: 0, ears: [0, 0] };
+	private swung = 0;
+	private folded = [0, 0];
 
 	constructor(troop: Troop, look: Look) {
 		super(troop);
@@ -254,7 +258,12 @@ export class Monkey extends Creature {
 		this.rest();
 		this.look();
 		this.idle = (t, i) => {
-			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.25;
+			const near = 1 - Math.exp(-Math.max(0, Math.min(0.1, t - this.then)) * 5);
+			this.swung += (this.dodging.tail - this.swung) * near;
+			for (const k of [0, 1] as const)
+				this.folded[k] += (this.dodging.ears[k] - this.folded[k]) * near;
+			this.tail.rotation.y =
+				this.swung + Math.sin(t * 1.6 + i * 1.7) * 0.25 * (1 - Math.abs(this.swung) * 0.6);
 			// A blink every few seconds, each monkey in its own time
 			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
 			this.shut(Math.max(this.drowsy, blink));
@@ -306,7 +315,11 @@ export class Monkey extends Creature {
 		for (const k of [0, 1] as const) {
 			const s = k ? 1 : -1;
 			const up = this.perked * 0.42 + bounce + (which === k ? flick : 0);
-			this.ears[k].rotation.set(0, s * (Math.min(0, this.perked) * -0.35 - swept), s * up);
+			this.ears[k].rotation.set(
+				0,
+				s * (Math.min(0, this.perked) * -0.35 - swept + this.folded[k] * 1.25),
+				s * up
+			);
 		}
 		const { crown, hat } = this;
 		const side = limit(behind.x * 2.5, 0.35) + flick * (which ? 1 : -1) * 0.5;
@@ -359,6 +372,18 @@ export class Monkey extends Creature {
 		}
 		this.tail.rotation.x = TAIL_UP;
 		return this;
+	}
+
+	/**
+	 * Makes room for someone close by. The tail swings away from `side`, which is how far to the right behind it that
+	 * one is, and each ear folds back by its part of `ears`, from 0 to 1.
+	 */
+	dodge(side: number | null, ears: [number, number]) {
+		if (side === null) this.dodging.tail = 0;
+		// Not back and forth for someone right behind
+		else if (Math.abs(side) > 0.12 || !this.dodging.tail)
+			this.dodging.tail = side > 0 ? 1.15 : -1.15;
+		this.dodging.ears = ears;
 	}
 
 	/** Stands still with nothing to do, whatever it did before. */

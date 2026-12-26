@@ -7,7 +7,7 @@ npm install
 npm run dev
 npm run build    # type check, then a static site in build/
 npm run budget   # weigh the islands and animals
-npm run trial    # let every monkey try every spot, and check the ways between them
+npm run trial    # let every monkey try every spot, and play two hours of island life
 ```
 
 ## Where things are
@@ -29,6 +29,7 @@ npm run trial    # let every monkey try every spot, and check the ways between t
 | `src/town/monkey.ts`, `pelican.ts`                                         | The animals. `rider.ts` is the macaw in the corner with its own small picture.                                                                                           |
 | `src/town/face.ts`                                                         | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.                                                                                |
 | `src/town/spots.ts`                                                        | Places where any monkey can do a job: the job, its tool, and the trails between them.                                                                                    |
+| `src/town/life.ts`                                                         | What the monkeys of an island decide by themselves: where to go, when, and on which way they meet nobody.                                                                |
 | `src/town/walkers.ts`                                                      | Sends monkeys around their rounds.                                                                                                                                       |
 | `src/town/index.ts`                                                        | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.                                                                                  |
 | `src/town/controls.ts`                                                     | Turning, tilting and zooming by touch, mouse and wheel.                                                                                                                  |
