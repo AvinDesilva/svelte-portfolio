@@ -135,6 +135,8 @@ export function clouds() {
 			fragmentShader: `
 				uniform float time; uniform vec2 pointer; uniform float glow; uniform float wide;
 				varying vec2 ground; varying vec2 screen;
+				// How uneven the whirls are, from 0 to 1. At 0 they are all close to round.
+				const float STRETCH = 1.0;
 				float dice(vec2 p) {
 					vec3 q = fract(vec3(p.xyx) * 0.1031);
 					q += dot(q, q.yzx + 33.33);
@@ -153,32 +155,44 @@ export function clouds() {
 				float billow(vec2 p) {
 					return noise(p) * 0.68 + noise(p * 2.03 + 17.0) * 0.27;
 				}
-				// Winds the air up around one point in each square, some one way and some the other. The last two numbers
-				// are how strong the whirl is here, and where this is on its arm.
-				vec4 whirl(vec2 p, float cell, float turns) {
+				// Winds the air up around one point in each box, some one way and some the other. No two are alike: STRETCH
+				// says how far they may be pulled out of round. The last two numbers are how strong the whirl is here, and
+				// where this is on its arm.
+				vec4 whirl(vec2 p, vec2 box, float turns) {
 					// Every other column is moved down by half, so that the whirls don't stand in rows.
-					float down = mod(floor(p.x / cell), 2.0) * cell * 0.5;
+					float down = mod(floor(p.x / box.x), 2.0) * box.y * 0.5;
 					p.y += down;
-					vec2 id = floor(p / cell);
+					vec2 id = floor(p / box);
 					float r = dice(id + 7.0);
+					// How far this one is pulled out of round: some hardly, some a lot
+					float pull = STRETCH * smoothstep(0.15, 0.85, dice(id + 3.0));
+					float slant = (dice(id + 11.0) - 0.5) * 1.1 * pull;
+					float loose = dice(id + 23.0);
 					float way = r > 0.5 ? 1.0 : -1.0;
-					float wide = cell * (0.38 + 0.1 * dice(id + 3.0));
-					vec2 eye = (id + 0.47 + 0.06 * vec2(r, dice(id + 19.0))) * cell;
-					vec2 d = p - eye;
-					float reach = length(d) / wide;
-					float near = max(0.0, 1.0 - reach);
-					// One long arm that winds in to the middle, evenly, and keeps turning
-					float arm = atan(d.y, d.x) + way * (15.0 * pow(reach, 0.85) - time * 0.6) + r * 40.0;
+					vec2 eye = (id + 0.5) * box;
+					// Long and flat, or nearly round
+					vec2 wide = box * 0.5 * vec2(mix(0.62, 1.0, pull), mix(0.92, 0.5, pull) / (1.0 + abs(slant)));
+					vec2 d = (p - eye) / wide;
+					d.y += slant * d.x;
+					float near = max(0.0, 1.0 - length(d));
+					// Dents, which fade out towards the rim
+					d += (0.2 + 0.45 * pull) * min(1.0, near * 2.0) * (vec2(noise(p * 0.17 + 5.0), noise(p * 0.17 + 53.0)) - 0.5);
+					// One long arm that winds in to the middle and keeps turning
+					float arm = atan(d.y, d.x) + way * (mix(9.0, 15.0, loose) * pow(length(d), 0.85) - time * 0.6) + r * 40.0;
 					float a = near * near * way * turns;
-					p = eye + mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+					d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d;
+					d.y -= slant * d.x;
+					p = eye + d * wide;
 					p.y -= down;
-					return vec4(p, smoothstep(0.0, 0.58, near), arm);
+					// Some have no arm of their own and only bend the bands around them.
+					float strong = smoothstep(0.0, 0.58, near) * smoothstep(0.1, 0.3, dice(id + 31.0));
+					return vec4(p, strong, arm);
 				}
 				void main() {
 					// Drifting with the wind
 					vec2 p = ground - vec2(time * 0.8, 0.0);
-					vec4 big = whirl(p + 8.0, 19.0, 6.0);
-					p = whirl(big.xy, 11.0, 4.0).xy * vec2(0.05, 0.075);
+					vec4 big = whirl(p + 8.0, vec2(27.0, 19.0), 6.0);
+					p = whirl(big.xy, vec2(15.0, 10.0), 4.0).xy * vec2(0.05, 0.075);
 					float n = billow(p + vec2(0.0, time * 0.012));
 					float phase = p.x * 1.4 + p.y * 7.0 + n * 7.5 + time * 0.05;
 					float band = 0.5 + 0.5 * mix(sin(phase), sin(big.w), big.z);
