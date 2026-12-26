@@ -1,5 +1,6 @@
 import { Object3D } from 'three';
-import { Creature, type Size, type Troop } from './crowd';
+import { Creature, type Part, type Size, type Troop } from './crowd';
+import { onFace, SKULL } from './face';
 
 export interface Look {
 	fur: string;
@@ -22,6 +23,8 @@ const HIPS = 0.38;
 /** From the hip to the ankle, and how high the ankle is when the foot is flat on the ground. */
 const LEG = 0.3;
 const ANKLE = HIPS - LEG;
+/** Where the mouth hangs from, just under the muzzle. */
+const MOUTH = 0.135;
 /** Turns the tail up, to keep it off the ground when sitting low. */
 const TAIL_UP = 0.7;
 /** How far the legs swing when walking. */
@@ -59,50 +62,56 @@ export class Monkey extends Creature {
 			this.hang('box', this.body, bib, [0.22, 0.15, 0.05], [0, 0.15, 0.175]);
 			for (const s of [-1, 1])
 				this.hang('box', this.body, bib, [0.045, 0.16, 0.38], [s * 0.11, 0.24, 0]);
-		} else if (!top) this.hang('bead', this.body, face, [0.15, 0.15, 0.09], [0, 0.1, 0.14]);
+		} else if (!top) this.hang('dot', this.body, face, [0.15, 0.15, 0.09], [0, 0.1, 0.14]);
 
-		// A big head: heart-shaped face, wide muzzle, open smile and very large round ears
+		// A big head: heart-shaped face in one piece, wide muzzle, open smile and very large round ears
 		const { head } = this;
 		head.position.y = 0.33;
 		this.body.add(head);
-		this.hang('ball', head, fur, [0.33, 0.31, 0.3], [0, 0.27, -0.02]);
-		this.hang('ball', head, face, [0.275, 0.17, 0.2], [0, 0.18, 0.12]);
-		this.hang('ball', head, face, [0.23, 0.062, 0.09], [0, 0.17, 0.265]);
+		this.hang('skull', head, fur, SKULL.size, SKULL.at);
+		this.hang('face', head, face, [1, 1, 1]);
 		// The mouth hangs from the muzzle, and the eyelids from the top of the eyes, so both can shut.
-		this.jaw = this.joint(head, 0, 0.16, 0);
-		this.hang('bead', this.jaw, '#7d2230', [0.165, 0.085, 0.075], [0, -0.065, 0.275]);
-		this.hang('bead', this.jaw, '#f2849a', [0.115, 0.04, 0.06], [0, -0.098, 0.305]);
-		this.hang('bead', this.jaw, face, [0.15, 0.035, 0.07], [0, -0.152, 0.265]);
-		this.lids = this.joint(head, 0, 0.425, 0.25);
+		const mouth = onFace(0, 0.075);
+		this.jaw = this.joint(head, 0, MOUTH, 0);
+		this.hang(
+			'dot',
+			this.jaw,
+			'#7d2230',
+			[0.15, 0.075, 0.05],
+			[0, 0.075 - MOUTH, mouth.at[2] - 0.02]
+		);
+		this.hang(
+			'dot',
+			this.jaw,
+			'#f2849a',
+			[0.1, 0.035, 0.045],
+			[0, 0.04 - MOUTH, mouth.at[2] - 0.008]
+		);
+		this.lids = this.joint(head, 0, 0.425, 0);
+		/** Lays a shape flat on the skin. */
+		const lay = (part: Part, color: string, size: Size, x: number, y: number, out = 0) => {
+			const { at, turn } = onFace(x, y, out);
+			this.hang(part, head, color, size, at, turn);
+		};
 		for (const s of [-1, 1]) {
-			this.hang('ball', head, face, [0.165, 0.18, 0.13], [s * 0.115, 0.31, 0.165]);
-			this.hang('ball', head, fur, [0.2, 0.205, 0.06], [s * 0.46, 0.26, -0.03]);
-			this.hang('ball', head, face, [0.165, 0.17, 0.05], [s * 0.465, 0.26, 0.005]);
-			this.hang('ring', head, '#d97f55', [0.075, 0.08, 0.06], [s * 0.455, 0.25, 0.046]);
+			this.hang('dot', head, fur, [0.2, 0.205, 0.06], [s * 0.46, 0.26, -0.03]);
+			this.hang('ear', head, face, [0.17, 0.175, 0.06], [s * 0.465, 0.26, 0.034]);
 			// Tall brown eyes with a spark of light
-			this.hang('bead', head, '#6e4413', [0.062, 0.095, 0.03], [s * 0.118, 0.325, 0.286]);
-			this.hang('bead', head, '#2b1807', [0.036, 0.06, 0.025], [s * 0.112, 0.308, 0.297]);
-			this.hang('bead', head, '#fff6e6', [0.017, 0.022, 0.012], [s * 0.112 + 0.02, 0.342, 0.316]);
-			this.hang('bead', this.lids, face, [0.076, 0.11, 0.09], [s * 0.118, -0.1, 0.012]);
-			this.hang(
-				'brow',
-				this.lids,
-				'#3a2208',
-				[0.055, 0.045, 0.06],
-				[s * 0.118, -0.075, 0.1],
-				[0, 0, Math.PI]
-			);
-			if (!cap)
-				this.hang(
-					'brow',
-					head,
-					'#6e4413',
-					[0.042, 0.04, 0.05],
-					[s * 0.125, 0.425, 0.25],
-					[-0.45, 0, 0]
-				);
-			if (look.glasses)
-				this.hang('ring', head, '#f0bf45', [0.092, 0.105, 0.06], [s * 0.115, 0.315, 0.315]);
+			lay('dot', '#6e4413', [0.062, 0.095, 0.018], s * 0.118, 0.325);
+			lay('dot', '#2b1807', [0.038, 0.062, 0.014], s * 0.112, 0.31, 0.009);
+			lay('dot', '#fff6e6', [0.017, 0.022, 0.008], s * 0.112 + 0.02, 0.345, 0.02);
+			const lid = onFace(s * 0.118, 0.325);
+			lid.at[1] -= 0.425;
+			this.hang('dot', this.lids, face, [0.074, 0.108, 0.042], lid.at, lid.turn);
+			const lash = onFace(s * 0.118, 0.32, 0.04);
+			lash.at[1] -= 0.425;
+			this.hang('brow', this.lids, '#3a2208', [0.05, 0.04, 0.05], lash.at, [
+				lash.turn[0],
+				lash.turn[1],
+				Math.PI
+			]);
+			if (!cap) lay('brow', '#6e4413', [0.042, 0.04, 0.05], s * 0.125, 0.44, 0.002);
+			if (look.glasses) lay('ring', '#f0bf45', [0.092, 0.105, 0.06], s * 0.115, 0.32, 0.03);
 			if (look.mane) this.hang('bead', head, look.mane, [0.12, 0.17, 0.12], [s * 0.27, 0.1, -0.04]);
 		}
 		if (cap) {
@@ -113,8 +122,8 @@ export class Monkey extends Creature {
 			else this.hang('box', head, cap, [0.3, 0.03, 0.18], [0, 0.49, 0.3], lean);
 		} else if (look.mane) this.hang('ball', head, look.mane, [0.18, 0.13, 0.19], [0, 0.56, -0.04]);
 		else {
-			this.hang('bead', head, fur, [0.075, 0.13, 0.075], [0, 0.6, -0.03]);
-			this.hang('bead', head, fur, [0.05, 0.09, 0.05], [0.035, 0.69, -0.04], [0, 0, -0.5]);
+			this.hang('dot', head, fur, [0.075, 0.13, 0.075], [0, 0.6, -0.03]);
+			this.hang('dot', head, fur, [0.05, 0.09, 0.05], [0.035, 0.69, -0.04], [0, 0, -0.5]);
 		}
 		this.tail = this.joint(this.body, 0, 0, -0.16);
 		this.hang('tail', this.tail, fur, [1.1, 1.25, 1.1]);
@@ -146,8 +155,8 @@ export class Monkey extends Creature {
 		);
 		[this.hips, this.knees, this.ankles] = joints(0.12, 0, 0.15, 0.15, bib ?? fur, bib ?? fur);
 		// Long arms end in big hands, short legs in big feet.
-		for (const h of this.hands) this.hang('bead', h, face, [0.105, 0.115, 0.1]);
-		for (const a of this.ankles) this.hang('bead', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
+		for (const h of this.hands) this.hang('dot', h, face, [0.105, 0.115, 0.1]);
+		for (const a of this.ankles) this.hang('dot', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
 		this.hang('shade', this.root, '#041a2b', [1, 1, 1], [0, 0.02, 0]);
 		this.look();
 		this.idle = (t, i) => {

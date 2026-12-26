@@ -10,6 +10,7 @@ import {
 	Frustum,
 	Group,
 	InstancedMesh,
+	LatheGeometry,
 	Material,
 	Matrix4,
 	MeshBasicMaterial,
@@ -19,15 +20,38 @@ import {
 	SphereGeometry,
 	TorusGeometry,
 	TubeGeometry,
+	Vector2,
 	Vector3,
 	type Camera
 } from 'three';
+import { faceShape } from './face';
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
 	/** A coarser ball, for small things. */
 	bead: () => new SphereGeometry(1, 8, 6),
-	dome: () => new SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.52),
+	/** A finer ball, for what is seen up close. */
+	dot: () => new SphereGeometry(1, 14, 10),
+	skull: () => new SphereGeometry(1, 26, 18),
+	face: faceShape,
+	/** The inside of an ear: a round rim, a hollow and a soft bump in the middle. */
+	ear: () =>
+		new LatheGeometry(
+			[
+				[1, -0.4],
+				[1, 0.1],
+				[0.94, 0.5],
+				[0.82, 0.66],
+				[0.7, 0.5],
+				[0.58, 0.12],
+				[0.44, 0],
+				[0.28, 0.16],
+				[0.12, 0.3],
+				[0, 0.32]
+			].map(([x, y]) => new Vector2(x, y)),
+			24
+		).rotateX(Math.PI / 2),
+	dome: () => new SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
 	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
 	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
 	box: () => new BoxGeometry(1, 1, 1),
