@@ -507,7 +507,7 @@ function furnish(room: Room, crew: Troop) {
 
 		const beat = (t * 1.5) % 1;
 		const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
-		hammerer.work(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
+		hammerer.work(1, -0.85 - swing * 0.95, -0.5 - swing * 0.35, swing * 0.4);
 		hammerer.work(0, -1.15, -0.25);
 		// Lays its ears back at each blow
 		hammerer.look(swing * 0.4, 0, swing * 0.9 - 0.6);

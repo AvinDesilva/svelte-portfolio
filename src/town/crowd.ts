@@ -31,7 +31,7 @@ import { faceShape, mouthShape } from './face';
 export const ARM = 0.44;
 
 /** End of the wavy tail: how high, and how far forward. */
-export const TUFT: [number, number] = [0.62, -0.64];
+export const TUFT: [number, number] = [0.6, -0.78];
 /** A tail through these points, each given as how high and how far forward it is. */
 const tail = (parts: number, points: [number, number][]) =>
 	new TubeGeometry(
@@ -40,6 +40,10 @@ const tail = (parts: number, points: [number, number][]) =>
 		0.042,
 		5
 	);
+
+/** Something round, by how wide it is at each height. Listed from the top down. */
+const lathe = (sides: number, outline: [wide: number, high: number][]) =>
+	new LatheGeometry(outline.map(([x, y]) => new Vector2(x, y)).reverse(), sides);
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
@@ -72,6 +76,40 @@ const shapes = {
 	dome: () => new SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
 	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
 	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
+	/** A shirt with a collar and a loose hem. */
+	shirt: () =>
+		lathe(16, [
+			[0.13, 0.33],
+			[0.165, 0.35],
+			[0.19, 0.325],
+			[0.178, 0.3],
+			[0.226, 0.262],
+			[0.262, 0.12],
+			[0.3, -0.03],
+			[0.322, -0.085],
+			[0.3, -0.095],
+			[0.27, -0.05]
+		]),
+	/** The seat of dungarees, all around and just outside a shirt. */
+	waist: () =>
+		lathe(16, [
+			[0.25, 0.115],
+			[0.284, 0.11],
+			[0.322, -0.03],
+			[0.345, -0.1],
+			[0.27, -0.11]
+		]),
+	/** A short sleeve, wide and open at the end, so the arm comes out of it. */
+	sleeve: () =>
+		lathe(12, [
+			[0, 0.075],
+			[0.05, 0.06],
+			[0.076, 0.01],
+			[0.086, -0.1],
+			[0.108, -0.23],
+			[0.096, -0.24],
+			[0.066, -0.17]
+		]),
 	/** Half an arm, from one joint to the next, with ends as round as it is thick. */
 	arm: () => new CapsuleGeometry(0.05, ARM, 3, 8).translate(0, -ARM / 2, 0),
 	box: () => new BoxGeometry(1, 1, 1),
@@ -88,22 +126,22 @@ const shapes = {
 	tailHook: () =>
 		tail(16, [
 			[0, 0],
-			[-0.16, -0.22],
-			[-0.08, -0.5],
-			[0.2, -0.62],
-			[0.44, -0.5],
-			[0.44, -0.33],
-			[0.32, -0.34]
+			[-0.16, -0.25],
+			[-0.1, -0.58],
+			[0.13, -0.78],
+			[0.36, -0.74],
+			[0.41, -0.57],
+			[0.29, -0.52]
 		]),
 	/** Rolled up into a coil. */
 	tailCoil: () =>
 		tail(34, [
 			[0, 0],
 			[-0.12, -0.16],
-			[-0.1, -0.34],
+			[-0.11, -0.37],
 			...Array.from({ length: 13 }, (_, i): [number, number] => {
 				const [turn, out] = [0.5 + i * 0.75, 0.25 - i * 0.0155];
-				return [0.2 - Math.cos(turn) * out, -0.45 - Math.sin(turn) * out];
+				return [0.2 - Math.cos(turn) * out, -0.55 - Math.sin(turn) * out];
 			})
 		]),
 	/** A long wave that ends pointing up and away. It has a tuft at `TUFT`. */
@@ -111,11 +149,11 @@ const shapes = {
 		tail(18, [
 			[0, 0],
 			[-0.13, -0.18],
-			[-0.08, -0.4],
-			[0.1, -0.5],
-			[0.27, -0.42],
-			[0.42, -0.38],
-			[0.55, -0.48],
+			[-0.09, -0.42],
+			[0.08, -0.57],
+			[0.25, -0.53],
+			[0.4, -0.5],
+			[0.53, -0.61],
 			TUFT
 		])
 } satisfies Record<string, () => BufferGeometry>;

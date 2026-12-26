@@ -155,7 +155,7 @@ export function pelican(crew: Troop, spot: Vector3) {
 				keeper.grab(1, 0.23, 0.04, 0.52);
 			}
 			// Waves beside the ear, not through it
-			else keeper.grab(1, 0.78 + Math.sin(t * 8) * 0.08, 0.72, 0.2);
+			else keeper.grab(1, 0.8 + Math.sin(t * 8) * 0.08, 0.7, 0.4, [1, -0.5, 0.2]);
 			keeper.mix(hold || wave);
 		}
 		// Calls out while it waves

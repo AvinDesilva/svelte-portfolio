@@ -29,7 +29,7 @@ const HIPS = 0.38;
 const LEG = 0.3;
 const ANKLE = HIPS - LEG;
 /** Turns the tail up, to keep it off the ground when sitting low. */
-const TAIL_UP = 0.7;
+const TAIL_UP = 0.37;
 /** Bend of the knees that keeps the feet clear of a stool. */
 export const KNEES_OUT = 0.55;
 /** Where an ear grows from the side of the head. */
@@ -107,11 +107,12 @@ export class Monkey extends Creature {
 		this.root.add(this.body);
 		this.body.position.y = HIPS;
 		// A short round body
-		this.hang('torso', this.body, top ?? fur, [1.3, 0.36, 1.14], [0, -0.05, 0]);
+		if (top) this.hang('shirt', this.body, top, [1, 1, 0.88]);
+		else this.hang('torso', this.body, fur, [1.3, 0.36, 1.14], [0, -0.05, 0]);
 		this.hang('bead', this.body, bib ?? fur, [0.27, 0.13, 0.24], [0, -0.03, 0]);
 		if (bib) {
-			this.hang('torso', this.body, bib, [1.37, 0.16, 1.21], [0, -0.06, 0]);
-			this.hang('box', this.body, bib, [0.26, 0.15, 0.05], [0, 0.15, 0.21]);
+			this.hang('waist', this.body, bib, [1, 1, 0.88]);
+			this.hang('box', this.body, bib, [0.26, 0.15, 0.05], [0, 0.16, 0.218]);
 			for (const s of [-1, 1])
 				this.hang('box', this.body, bib, [0.05, 0.16, 0.45], [s * 0.13, 0.24, 0]);
 		} else if (!top) this.hang('dot', this.body, face, [0.18, 0.15, 0.108], [0, 0.1, 0.168]);
@@ -209,20 +210,15 @@ export class Monkey extends Creature {
 			});
 			return [0, 1, 2].map((k) => [pairs[0][k], pairs[1][k]]) as [Object3D, Object3D][];
 		};
-		[this.arms, this.elbows, this.hands] = joints(
-			0.22,
-			0.25,
-			ARM,
-			0.1,
-			bib && top ? top : (top ?? fur),
-			fur
-		);
+		[this.arms, this.elbows, this.hands] = joints(0.22, 0.25, ARM, 0.1, fur, fur);
+		if (top) for (const a of this.arms) this.hang('sleeve', a, top, [1, 1, 1]);
 		[this.hips, this.knees, this.ankles] = joints(0.12, 0, 0.15, 0.15, bib ?? fur, bib ?? fur);
 		// Long arms end in big hands, short legs in big feet.
 		for (const h of this.hands) this.hang('dot', h, face, [0.105, 0.115, 0.1]);
 		for (const a of this.ankles) this.hang('dot', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
 		this.shade = this.joint(this.root, 0, 0.02, 0);
 		this.hang('shade', this.shade, '#041a2b', [1, 1, 1]);
+		this.drag();
 		this.look();
 		this.idle = (t, i) => {
 			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.25;
@@ -429,6 +425,12 @@ export class Monkey extends Creature {
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
 	}
 
+	/** Lets the arms trail behind on the ground, as they are too long to hang down. */
+	drag() {
+		for (const s of [0, 1] as const)
+			this.grab(s, s ? 0.36 : -0.36, -0.26, -0.6, [s ? 1 : -1, 0.6, -0.4]);
+	}
+
 	/** Takes away the shadow under the feet, for a monkey that isn't on the ground. */
 	aloft() {
 		this.shade.scale.setScalar(0.0001);
@@ -447,7 +449,7 @@ export class Monkey extends Creature {
 		this.head.rotation.set(0.12 - lean * 0.5, 0, s * 0.2);
 		// Past the front of the ear
 		const hand = tip
-			.set(s * 0.45, 0.8, 0.4)
+			.set(s * 0.46, 0.74, 0.6)
 			.setLength(ARM * 1.985)
 			.add(this.arms[side].position);
 		this.grab(side, hand.x, hand.y, hand.z);
