@@ -55,19 +55,29 @@ function creep(ground: Ground, x: number, z: number, a: number, long: number, ra
 		const out = off + 0.025;
 		const [ox, oz] = [px + Math.sin(way) * out, pz + Math.cos(way) * out];
 		line.push(new Vector3(px + Math.sin(way) * on, y + 0.02, pz + Math.cos(way) * on));
+		let under = false;
 		const steps = Math.max(1, Math.round(drop / 0.22));
 		for (let k = next === null ? 0 : 1; k <= steps; k++) {
 			const sway = next === null ? Math.sin(wind + k * 0.9) * 0.05 * Math.min(1, k / 2) : 0;
+			const deep = y - 0.05 - (drop - 0.05) * (k / steps);
+			// Below the grass the stone may stand further back, and the root follows it.
+			let back = 0;
+			const inStone = (by: number) =>
+				(ground.stone(ox - Math.sin(way) * by, oz - Math.cos(way) * by) ?? -Infinity) > deep;
+			if (deep < -0.45) while (back < 0.8 && !inStone(back + 0.05)) back += 0.05;
+			if (back >= 0.8) back = 0;
+			under ||= back > 0;
 			line.push(
 				new Vector3(
-					ox + Math.cos(way) * sway,
-					y - 0.05 - (drop - 0.05) * (k / steps),
-					oz - Math.sin(way) * sway
+					ox + Math.cos(way) * sway - Math.sin(way) * back,
+					deep,
+					oz - Math.sin(way) * sway - Math.cos(way) * back
 				)
 			);
 		}
 		left -= drop;
-		if (next === null) break;
+		// Once under the grass it ends there, or its tip would come out again further on.
+		if (next === null || under) break;
 		y = next;
 		[px, pz] = [ox, oz];
 	}
