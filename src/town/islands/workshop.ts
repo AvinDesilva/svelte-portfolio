@@ -453,9 +453,7 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		hard: true
 	});
 	const fetcher = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.paper });
-	const climber = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
-	climber.place(hx + 0.25, y + 1.46, hz + 0.05, 0).sit(0.42);
-	climber.hang('box', climber.hands[1], ink.steelLight, [0.07, 0.26, 0.07], [0, -0.08, 0]);
+	const framer = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
 	const snacker = new Monkey(crew, { fur: '#9a6a3e' });
 	snacker.place(4.4, y + 1.03, -1.2, 0.5).sit(0.2);
 	snacker.snack();
@@ -604,6 +602,30 @@ function furnish(room: Room, crew: Troop, life: Life) {
 
 	const box = new Tool(crew, 'hand', [2.62, y + 0.355, -2.85]);
 	toolbox(crew, box.node);
+	const mallet = new Tool(crew, 'hand', [hx + 0.3, y + 0.17, hz + 0.45]);
+	crew.hang('box', mallet.node, ink.woodDark, [0.05, 0.05, 0.36], [0, 0, 0.13]);
+	crew.hang('box', mallet.node, ink.woodTop, [0.13, 0.22, 0.13], [0, 0, 0.31]);
+	const framingSpot = new Spot(crew, {
+		name: 'framing the house',
+		at: [hx, y, hz + 1.21],
+		facing: Math.PI,
+		door: 'framing',
+		ask: 'byHammering',
+		next: ['hammering', 'planing'],
+		fills: 'make',
+		tail: [0.2, -2, -1.4],
+		tool: mallet,
+		act(who, t) {
+			// Holds the post and taps it straight, then looks along it
+			const look = spell(t, 7, 2.4);
+			const tap = Math.abs(Math.sin(t * 3.4)) * (1 - look);
+			who.work(1, -0.8 - tap * 0.45, -0.5 - tap * 0.2, tap * 0.2);
+			who.grab(0, -0.12, 0.2, 0.46);
+			who.head.rotation.set(0.12 - look * 0.32, 0, look * 0.16);
+			who.look(0, 0, look * 0.6);
+		}
+	});
+
 	const pegSpot = new Spot(crew, {
 		name: 'fetching tools',
 		at: [2, y, -2.72],
@@ -700,15 +722,12 @@ function furnish(room: Room, crew: Troop, life: Life) {
 		.add(carver, carvingSpot, [planingSpot, paintSpot])
 		.add(drafter, drawingSpot, [paintSpot, carvingSpot])
 		.add(hammerer, hammeringSpot, [boxSpot, drillSpot])
-		.add(fetcher, pegSpot, [boxSpot, hammeringSpot]);
+		.add(fetcher, pegSpot, [boxSpot, hammeringSpot])
+		.add(framer, framingSpot, [hammeringSpot, planingSpot]);
 
 	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
 	return (t: number, lit: number) => {
-		const tap = Math.abs(Math.sin(t * 3.4));
-		climber.work(1, -0.5 - tap * 0.4, -0.7);
-		climber.work(0, -0.5, -0.5);
-		climber.head.rotation.x = 0.35;
 		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
 		snacker.eat(bite);
 		snacker.look(chew(bite, t), 0, bite * 0.7);
@@ -843,6 +862,7 @@ const trail: Trail = {
 		southGate: [-0.5, 4],
 		besideBucket: [-1.75, 2.91],
 		besideBoards: [3.68, 1.75],
+		besideHouse: [0.15, 3.26],
 		bridgeOut: [7.5, 0.4],
 		bridgeBack: [7, 4.9],
 		east: [6.6, 0.1],
@@ -863,6 +883,7 @@ const trail: Trail = {
 		carving: [-3.3, 3],
 		drawing: [-3.5, 0.35],
 		hammering: [2.75, 1.7],
+		framing: [1.35, 3.26],
 		pegs: [2, -2.72],
 		drill: [-3.2, -2.38],
 		paint: [-1.35, -2.4],
@@ -877,7 +898,7 @@ const trail: Trail = {
 		byPlaning: [-3.42, 1.3],
 		byCarving: [-2.2, 3.1],
 		byDrawing: [-3.5, -0.85],
-		byHammering: [2.55, 3.15],
+		byHammering: [2.55, 3.24],
 		byPegs: [0.95, -2.25],
 		byDrill: [-4.25, -2.55],
 		byPaint: [-0.35, -2.7],
@@ -905,7 +926,8 @@ const trail: Trail = {
 		['byBattle', 'byDrawing', 'drawing', 'byPlaning', 'planing', 'battle', 'drawing', 'planing'],
 		['westRoom', 'byDrawing'],
 		['battle', 'byPlaning'],
-		['toolbox', 'byHammering'],
+		['toolbox', 'byHammering', 'framing', 'besideHouse', 'southRoom'],
+		['besideHouse', 'southGate'],
 		['besideBoards', 'hammering', 'toolbox'],
 		['eastRoom', 'coins', 'byCoins', 'middle'],
 		['judge', 'byCoins', 'eastRoom'],
