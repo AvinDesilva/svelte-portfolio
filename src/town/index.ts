@@ -43,6 +43,7 @@ import {
 import { library } from './library';
 import { Crowd } from './people';
 import { FLOOR } from './platform';
+import { createPelican } from './pelican';
 import { createRider } from './rider';
 import { backdrop, balloon, cirrus } from './sky';
 import { createWalkers } from './walkers';
@@ -128,7 +129,7 @@ export const moods: Mood[] = [
 const views: Record<Place | 'tall', { at: Vector3; w: number; h: number; turn: number }> = {
 	town: { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, turn: 0 },
 	// On a phone the islands are turned, so they stack instead of floating side by side.
-	tall: { at: new Vector3(0, -0.6, 0), w: 21, h: 34, turn: 0.7 },
+	tall: { at: new Vector3(0.1, -0.6, -0.6), w: 24.3, h: 33.5, turn: 0.62 },
 	workshop: { at: WORKSHOP.clone().setY(0.9), w: 13.6, h: 11, turn: 0 },
 	library: { at: LIBRARY.clone().setY(0.9), w: 13.6, h: 11, turn: 0 }
 };
@@ -139,6 +140,8 @@ export interface Options {
 	stage: HTMLElement;
 	/** The dice button. The bird is drawn where it sits. */
 	corner: HTMLElement;
+	/** The page's heading, over the picture. */
+	heading: HTMLElement;
 	/** Space taken by the page's own panels, in pixels. */
 	insets: () => { top: number; right: number; bottom: number; left: number };
 	calm: boolean;
@@ -178,15 +181,17 @@ export function createTown(o: Options) {
 
 	const hue = { value: 0 };
 	const grown = { value: 0 };
+	/** The direction of the camera, seen from above. */
+	const towards = { value: new Vector2() };
 	const spot = (v: Vector3) => `vec2(${v.x.toFixed(2)}, ${v.z.toFixed(2)})`;
 	/** Small additions to three's own materials. */
 	const dress = <T extends Material>(
 		material: T,
-		look: { hue?: boolean; grow?: boolean; bridge?: boolean; fall?: boolean }
+		look: { hue?: boolean; grow?: boolean; bridge?: boolean; fall?: boolean; clear?: boolean }
 	) => {
 		material.customProgramCacheKey = () => JSON.stringify(look);
 		material.onBeforeCompile = (shader) => {
-			Object.assign(shader.uniforms, { hue, grown, loads: { value: loads } });
+			Object.assign(shader.uniforms, { hue, grown, loads: { value: loads }, towards });
 			let vertex = '';
 			// Whatever stands on the ground comes up out of it, from the middle of each island outwards.
 			if (look.grow)
@@ -207,16 +212,17 @@ export function createTown(o: Options) {
 					weight += exp(-dot(away, away) / 1.6);
 				}
 				transformed.y -= min(weight, 1.6) * ${DIP.toFixed(2)} * max(0.0, 1.0 - position.x * position.x / 16.0);`;
+			if (look.clear) vertex += `\nplace = position;`;
 			if (look.fall) vertex += `\nheight = position.y;`;
 			shader.vertexShader = shader.vertexShader
 				.replace(
 					'#include <common>',
-					`#include <common>\nuniform float grown;\nuniform vec3 loads[${loads.length}];\n${look.fall ? 'varying float height;' : ''}`
+					`#include <common>\nuniform float grown;\nuniform vec3 loads[${loads.length}];\n${look.fall ? 'varying float height;' : ''}${look.clear ? 'varying vec3 place;' : ''}`
 				)
 				.replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex}`);
 			shader.fragmentShader = shader.fragmentShader.replace(
 				'#include <common>',
-				`#include <common>\nuniform float hue;\n${look.fall ? 'varying float height;' : ''}`
+				`#include <common>\nuniform float hue;\nuniform vec2 towards;\n${look.fall ? 'varying float height;' : ''}${look.clear ? 'varying vec3 place;' : ''}`
 			);
 			// Turns only the blues and greens around the colour wheel, so wood, fruit and lamps keep their warmth.
 			if (look.hue)
@@ -229,6 +235,15 @@ export function createTown(o: Options) {
 						vec3 t = c * cos(hue) + cross(k, c) * sin(hue) + k * dot(k, c) * (1.0 - cos(hue));
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
+				);
+			// Treetops turn see-through when they come between you and a room, so every side has a view.
+			if (look.clear)
+				shader.fragmentShader = shader.fragmentShader.replace(
+					'#include <opaque_fragment>',
+					`#include <opaque_fragment>
+					vec2 out2 = place.xz - (place.x < 0.0 ? ${spot(WORKSHOP)} : ${spot(LIBRARY)});
+					float near = smoothstep(0.55, 0.8, dot(normalize(out2), towards));
+					gl_FragColor.a = 1.0 - 0.78 * near * smoothstep(1.5, 2.2, place.y) * step(4.4, max(abs(out2.x) - 0.8, abs(out2.y)));`
 				);
 			// The waterfall thins out into the air.
 			if (look.fall)
@@ -243,7 +258,8 @@ export function createTown(o: Options) {
 	const lit = () => new MeshLambertMaterial({ vertexColors: true });
 	const bright = () => new MeshBasicMaterial({ vertexColors: true });
 	const solid = lit();
-	const terrain = dress(lit(), { hue: true, grow: true });
+	const terrain = dress(lit(), { hue: true, grow: true, clear: true });
+	terrain.transparent = true;
 	const built = dress(lit(), { grow: true });
 	const glowing = dress(bright(), { grow: true });
 	const loose = dress(lit(), { hue: true });
@@ -275,7 +291,10 @@ export function createTown(o: Options) {
 		land(ground, glow, fall);
 		const made = furnish({ b: room, glow }, crowd);
 		const group = riser(from, 1.9);
-		group.add(ground.build(terrain), room.build(built), glow.build(glowing, false));
+		const earth = ground.build(terrain);
+		// After everything solid, and before the pools of light
+		earth.renderOrder = -0.5;
+		group.add(earth, room.build(built), glow.build(glowing, false));
 		if (c === LIBRARY) group.add(fall.build(water, false));
 		return { ...made, group };
 	};
@@ -293,6 +312,7 @@ export function createTown(o: Options) {
 	}
 
 	const walk = createWalkers(crowd);
+	const deliver = createPelican(crowd);
 	const gardener = crowd.monkey({
 		fur: '#5e3d2a',
 		bib: '#3b8f96',
@@ -463,6 +483,10 @@ export function createTown(o: Options) {
 	/** Seconds since things began to rise. */
 	let rise = RISEN;
 	const labels: { el: HTMLElement; at: Vector3 }[] = [];
+	/** The island signs, with the size each one takes on screen. */
+	const signs: { el: HTMLElement; board: HTMLElement; middle: Vector3; other: Vector3 }[] = [];
+	/** The page's own heading, which the signs keep clear of. */
+	const heading = { right: 0, top: 0, bottom: 0 };
 	let width = 1;
 	let height = 1;
 	let running = false;
@@ -516,6 +540,7 @@ export function createTown(o: Options) {
 		books.animate(t);
 
 		walk(t);
+		deliver(t);
 
 		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
 		gardener.reach(1, -0.9, -0.4);
@@ -634,6 +659,9 @@ export function createTown(o: Options) {
 		}
 		lift();
 		animate(clock);
+		const facing = Math.PI / 4 + eye.turn;
+		const [rx, rz] = [Math.cos(facing), -Math.sin(facing)];
+		towards.value.set(Math.sin(facing), Math.cos(facing));
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
 		renderer.clear();
@@ -647,6 +675,24 @@ export function createTown(o: Options) {
 			renderer.setScissorTest(true);
 			renderer.clearDepth();
 			renderer.render(rider.scene, rider.camera);
+		}
+		// Each sign hangs under the outer side of its island, away from the other one, where only sky is behind it.
+		for (const { el, board, middle, other } of signs) {
+			const apart = (middle.x - other.x) * rx + (middle.z - other.z) * rz;
+			const side = clamp(apart / 3.5, -1, 1);
+			// Further out where the islands are stacked, so the sign clears the bridges and the island below.
+			const out = side * (Math.abs(apart) < 12 ? 6.2 : 4.6);
+			scratch.v.set(middle.x + rx * out, -7.9, middle.z + rz * out).project(camera);
+			const w = board.offsetWidth / 2 + 8;
+			const h = board.offsetHeight + 24;
+			let x = ((scratch.v.x + 1) / 2) * width;
+			let y = ((1 - scratch.v.y) / 2) * height;
+			// Keep a sign whole while its island is on screen.
+			if (x > -w * 2 && x < width + w * 2) x = clamp(x, w, width - w);
+			if (y < height + 80) y = Math.min(y, height - h);
+			if (place === 'town' && y + h > heading.top && y < heading.bottom && x - w < heading.right)
+				x = heading.right + w;
+			el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 		}
 		for (const { el, at } of labels) {
 			scratch.v.copy(at).project(camera);
@@ -713,6 +759,12 @@ export function createTown(o: Options) {
 			x: r.left - c.left,
 			y: r.top - c.top,
 			size: Math.min(r.width, r.height)
+		});
+		const h = o.heading.getBoundingClientRect();
+		Object.assign(heading, {
+			right: h.right - c.left,
+			top: h.top - c.top,
+			bottom: h.bottom - c.top
 		});
 	};
 	const resize = () => {
@@ -875,13 +927,16 @@ export function createTown(o: Options) {
 			hand.turn += by;
 			wake();
 		},
+		/** Hangs a sign under one of the islands. */
+		sign(el: HTMLElement, name: 'workshop' | 'library') {
+			const [middle, other] = name === 'workshop' ? [WORKSHOP, LIBRARY] : [LIBRARY, WORKSHOP];
+			signs.push({ el, board: el.querySelector('span')!, middle, other });
+			measure();
+			wake();
+		},
 		label(el: HTMLElement, at: [number, number, number]) {
 			labels.push({ el, at: new Vector3(...at) });
 			wake();
-		},
-		signs: {
-			workshop: [WORKSHOP.x, -7.4, WORKSHOP.z] as [number, number, number],
-			library: [LIBRARY.x + 1.3, -7.4, LIBRARY.z - 1.3] as [number, number, number]
 		},
 		benches,
 		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */

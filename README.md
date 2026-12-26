@@ -1,4 +1,4 @@
-# Avin's mind palace
+# Avin's islands
 
 A portfolio drawn as two jungle islands in the sky where monkeys do the work. The workshop holds projects and the library holds notes.
 
@@ -20,6 +20,7 @@ npm run build    # type check, then a static site in build/
 | `src/town/platform.ts`               | The floor and short wall with gaps, shared by both rooms.                                      |
 | `src/town/workshop.ts`, `library.ts` | What stands in each room and what its monkeys do.                                              |
 | `src/town/people.ts`                 | One monkey, with joints, and the crowd that draws them all together.                           |
+| `src/town/pelican.ts`                | The pelican that delivers books to the dock, and the monkey who takes them.                    |
 | `src/town/walkers.ts`                | The monkeys that walk in and out and over the bridges.                                         |
 
 The town is drawn with [three.js](https://threejs.org). Every shape is made in code, so there are no model files to

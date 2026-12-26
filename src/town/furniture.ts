@@ -98,6 +98,18 @@ export function cupboard(b: Batch, x: number, z: number, ry: number, w = 1.15, h
 		const d = 0.55;
 		const low = 0.85;
 		b.box(w, h, 0.05, ink.woodDeep, 0, 0, -d / 2 + 0.03);
+		// Planks and a brace on the back, which shows from outside
+		for (let i = 0; i < 4; i++)
+			b.box(
+				w / 4 - 0.02,
+				h,
+				0.03,
+				i % 2 ? ink.wood : ink.woodTop,
+				(w / 4) * (i - 1.5),
+				0,
+				-d / 2 - 0.01
+			);
+		for (const y of [0.3, h - 0.4]) b.box(w, 0.12, 0.04, ink.woodDark, 0, y, -d / 2 - 0.03);
 		for (const s of [-1, 1]) b.box(0.07, h, d, ink.wood, s * (w / 2 - 0.035), 0, 0);
 		b.box(w + 0.1, 0.1, d + 0.1, ink.woodTop, 0, h, 0);
 		b.box(w, 0.08, d, ink.woodDark, 0, 0, 0);
@@ -362,4 +374,25 @@ export function garland(b: Batch, glow: Batch, from: Point, to: Point, sag: numb
 			glow.ball(0.075, '#ffd98a', x, y - 0.14, z, 1);
 		} else b.cyl(0.13, 0.005, 0.26, flags[(i / 2) % 5], x, y - 0.27, z, 3, [0, turn, 0]);
 	}
+}
+
+/** A painted board with a big bunch of bananas on it, for the backs of the stands. */
+export function poster(b: Batch, w: number, h: number, y: number, ground: string) {
+	b.box(w, h, 0.05, ink.woodTop, 0, y, 0.05);
+	b.box(w - 0.12, h - 0.12, 0.04, ground, 0, y + 0.06, 0.065);
+	b.cyl(h * 0.36, h * 0.36, 0.02, ink.paper, 0, y + h / 2 - 0.01, 0.09, 18, [Math.PI / 2, 0, 0]);
+	for (let i = 0; i < 4; i++)
+		b.ring(
+			h * 0.2,
+			h * 0.05,
+			i % 2 ? ink.gold : '#e0a336',
+			i * h * 0.05 - h * 0.09,
+			y + h / 2 + h * 0.02,
+			0.11,
+			[0, 0, 2.2 + i * 0.28],
+			2.1
+		);
+	for (const s of [-1, 1])
+		for (const v of [0.25, 0.5, 0.75])
+			b.box(w * 0.13, 0.05, 0.02, ink.paper, s * w * 0.36, y + h * v, 0.09);
 }

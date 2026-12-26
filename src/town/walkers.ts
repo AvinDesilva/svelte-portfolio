@@ -53,7 +53,35 @@ export function createWalkers(crowd: Crowd) {
 	});
 	const novel = thinker.book('#e08a35');
 
+	const guard = crowd.monkey({ fur: '#5e3d2a', bib: '#3f8a5c', top: ink.gold, cap: '#3f8a5c' });
+	const baker = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', top: ink.paper });
+	for (let i = 0; i < 4; i++)
+		baker.hang(
+			'banana',
+			baker.body,
+			ink.gold,
+			[0.15, 0.15, 0.15],
+			[i * 0.1 - 0.15, 0.22, 0.42],
+			[1.4, 0, i * 0.4]
+		);
+	const runner = crowd.monkey({ fur: '#3f3a3a', face: '#eba578', top: ink.red });
+	const elder = crowd.monkey({ fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
+	elder.hang('limb', elder.hands[1], ink.woodLight, [0.05, 0.8, 0.05], [0, 0.35, 0.04]);
+
 	const walkers: Walker[] = [
+		{ who: guard, round: rounds.around, lap: 96, start: 0.08, arms: free },
+		{ who: baker, round: rounds.around, lap: 96, start: 0.3, arms: both },
+		{ who: runner, round: rounds.around, lap: 96, start: 0.6, arms: free },
+		{
+			who: elder,
+			round: rounds.around,
+			lap: 96,
+			start: 0.82,
+			arms(who, step) {
+				who.reach(0, Math.sin(step) * 0.5, -0.15, -0.2);
+				who.reach(1, -0.75 + Math.sin(step) * 0.2, -0.5, 0.15);
+			}
+		},
 		{
 			who: courier,
 			round: rounds.both,

@@ -5,7 +5,6 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	PlaneGeometry,
-	SRGBColorSpace,
 	ShaderMaterial
 } from 'three';
 import { Batch, ink, seeded } from './kit';
@@ -34,13 +33,14 @@ export function backdrop(high: Color, low: Color) {
 	return mesh;
 }
 
-/** Brushes one cirrus cloud: fine hairs that start together and curl away at one end. */
+/** Brushes one cirrus cloud in white on black, to use as its transparency: fine hairs that start together and curl away at one end. */
 function wisp(seed: number) {
 	const rand = seeded(seed);
 	const c = document.createElement('canvas');
 	c.width = 1024;
 	c.height = 256;
 	const g = c.getContext('2d')!;
+	g.fillRect(0, 0, 1024, 256);
 	g.lineCap = 'round';
 	for (let strand = 0; strand < 5; strand++) {
 		const y0 = 128 + (rand() - 0.5) * 70;
@@ -72,7 +72,6 @@ function wisp(seed: number) {
 		}
 	}
 	const map = new CanvasTexture(c);
-	map.colorSpace = SRGBColorSpace;
 	map.anisotropy = 4;
 	return map;
 }
@@ -91,7 +90,7 @@ export function cirrus(color: Color) {
 		[27, 17, 26, 10, 0.95]
 	].entries()) {
 		const material = new MeshBasicMaterial({
-			map: maps[i % 2],
+			alphaMap: maps[i % 2],
 			transparent: true,
 			opacity: 0.8,
 			depthWrite: false

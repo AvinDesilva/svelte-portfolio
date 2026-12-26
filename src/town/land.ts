@@ -28,15 +28,15 @@ export function rim(angle: number) {
 /** The stream on the library's island. It ends at the cliff and falls into the clouds. */
 export const river = new CatmullRomCurve3(
 	[
-		[3.6, -6.3],
-		[5.4, -5.8],
-		[6.6, -4.2],
-		[6.5, -2],
-		[6.9, 0],
-		[6.5, 2.2],
-		[6.7, 4],
-		[5.9, 5.5],
-		[5.6, 6.7]
+		[4.1, -6.7],
+		[5.9, -5.9],
+		[6.8, -4.3],
+		[6.9, -2],
+		[7.1, 0],
+		[6.9, 2.2],
+		[6.9, 4],
+		[6.1, 5.6],
+		[5.7, 6.8]
 	].map(([x, z]) => new Vector3(x, 0, z))
 );
 const riverEnd = river.points[river.points.length - 1];
@@ -45,8 +45,12 @@ const riverEnd = river.points[river.points.length - 1];
 const lookoutTree = { x: 5.2, z: -6.4 };
 export const swingFrom = new Vector3(7.2, 4.1, -5.7);
 export const deck = new Vector3(5.2, 2.7, -5.45);
-const readingTree = { x: -6.5, z: -5 };
-export const perch = new Vector3(-6.4, 3.75, -2.7);
+const readingTree = { x: -4.6, z: -6.5 };
+export const perch = new Vector3(-6.6, 3.85, -4.6);
+
+/** The dock behind the library: where it leaves the grass, and the end where the pelican lands. */
+const dock = { x: -1.2, from: -6.4, to: -11, wide: 2 };
+export const dockEnd = new Vector3(dock.x, 0.2, dock.to + 0.9);
 
 /** The two rope bridges, from the workshop's island to the library's. */
 export const bridges = [
@@ -55,7 +59,7 @@ export const bridges = [
 ];
 
 /** Where the walkers on the bridges are now. The planks sink under them. */
-export const loads = Array.from({ length: 6 }, () => new Vector3(0, -100, 0));
+export const loads = Array.from({ length: 9 }, () => new Vector3(0, -100, 0));
 
 /** How far a plank sinks. The shader for the bridges does the same sum. */
 export const DIP = 0.2;
@@ -103,7 +107,7 @@ const cross = (i: number, back = false) => {
 	return back ? list.reverse() : list;
 };
 
-/** The rounds the walkers make: over both bridges, around the workshop, and around the library. */
+/** The rounds the walkers make: through both rooms, in and out of each one, and around everything. */
 export const rounds = {
 	both: loop([
 		[w, -0.2, 0.5],
@@ -122,16 +126,15 @@ export const rounds = {
 		[w, -0.5, 2.4]
 	]),
 	workshop: loop([
-		[w, 0.45, -4.9],
-		[w, 0.45, -3],
-		[w, 0.3, -0.9],
-		[w, 1, 0.35],
-		[w, 3, 0.4],
-		[w, 5, 0.4],
-		[w, 6.2, -0.4],
-		[w, 6.5, -2.6],
-		[w, 5.6, -4.6],
-		[w, 3.4, -5.1]
+		[w, 0.45, -4.8],
+		[w, 0.45, -3.4],
+		[w, -0.6, -2.35],
+		[w, -3.3, -2.25],
+		[w, -5, -2],
+		[w, -6, -2.7],
+		[w, -5.9, -4.5],
+		[w, -4.4, -4.9],
+		[w, -1.8, -4.9]
 	]),
 	library: loop([
 		[l, 3.3, 0.1],
@@ -146,6 +149,35 @@ export const rounds = {
 		[l, -1.4, 1.3],
 		[l, 0.6, 1.4],
 		[l, 1.9, 0.95]
+	]),
+	// All the way around the outside of both rooms, and over both bridges
+	around: loop([
+		...cross(1, true),
+		[w, 3.4, 5.05],
+		[w, -2, 5.1],
+		[w, -5.3, 4.95],
+		[w, -6.05, 3.4],
+		[w, -6.1, 0],
+		[w, -6.05, -3.6],
+		[w, -5.1, -4.85],
+		[w, -1, -4.95],
+		[w, 3, -4.95],
+		[w, 5.6, -4.75],
+		[w, 6.4, -3],
+		[w, 6.6, -0.8],
+		...cross(0),
+		[l, -6.3, -0.9],
+		[l, -6.1, -3.2],
+		[l, -5.3, -4.8],
+		[l, -2, -4.95],
+		[l, 2, -4.95],
+		[l, 4.9, -4.9],
+		[l, 5.8, -3.9],
+		[l, 5.75, 0],
+		[l, 5.75, 3.4],
+		[l, 4.6, 5],
+		[l, 0, 5.1],
+		[l, -4, 5.05]
 	])
 };
 
@@ -256,7 +288,7 @@ function lawn(b: Batch, seed: number) {
 	const lay = [-Math.PI / 2, 0, 0] as Point;
 	const corners = Array.from({ length: 34 }, (_, i) => {
 		const a = (i / 34) * Math.PI * 2;
-		return [a, rim(a) - 0.5 - rand() * 0.6];
+		return [a, rim(a) - 0.5 - rand() * 0.4];
 	});
 	const outline = (shrink: number) => {
 		const s = new Shape();
@@ -393,14 +425,65 @@ export function workshopIsland(b: Batch, glow: Batch) {
 		grass,
 		[
 			room,
-			[5.2, -6, 1.7, 2],
+			[5.2, -6.2, 1.7, 1.8],
 			[3.1, 6.5, 2.2, 1.1],
 			[-3.8, 6.3, 2.4, 1],
 			[-0.6, 6.7, 1.7, 1.4],
-			[-2.9, -5, 1.2, 1]
+			[-2.9, -6.1, 1.2, 1]
 		],
 		[]
 	);
+}
+
+/** A wooden dock that reaches out over the cliff, held up by beams, with crates of books on it. */
+function pier(b: Batch, glow: Batch, rand: () => number) {
+	const { x, from, to, wide } = dock;
+	const top = 0.2;
+	const n = Math.round((from - to) / 0.3);
+	for (let i = 0; i < n; i++)
+		b.box(
+			wide + rand() * 0.16,
+			0.08,
+			0.26,
+			[ink.woodLight, ink.woodTop, '#d79a5e', ink.wood][Math.floor(rand() * 4)],
+			x + (rand() - 0.5) * 0.06,
+			top - 0.08,
+			from - (i + 0.5) * 0.3,
+			[0, (rand() - 0.5) * 0.05, 0]
+		);
+	b.box(wide - 0.3, 0.1, 0.5, ink.stone, x, 0, from + 0.3);
+	for (const s of [-1, 1]) {
+		const side = x + s * (wide / 2 - 0.15);
+		b.box(0.14, 0.14, from - to, ink.woodDark, side, top - 0.22, (from + to) / 2);
+		for (const z of [to + 0.25, to + 1.9]) {
+			b.rod([side, top - 0.12, z], [side, -2.8, -7.2], 0.08, ink.wood, 6);
+			b.cyl(0.09, 0.1, 0.95, ink.bark, side, top - 0.3, z, 8);
+			b.cyl(0.115, 0.115, 0.1, ink.sandLight, side, top + 0.42, z, 8);
+		}
+		b.rod([side, top + 0.5, to + 0.25], [side, top + 0.38, to + 1.08], 0.03, ink.sandLight);
+		b.rod([side, top + 0.38, to + 1.08], [side, top + 0.5, to + 1.9], 0.03, ink.sandLight);
+		// Lanterns at the end show the pelican the way.
+		b.cyl(0.03, 0.17, 0.12, ink.bamboo, side, top + 1.0, to + 0.25, 8);
+		glow.cyl(0.11, 0.09, 0.26, '#ffd27a', side, top + 0.74, to + 0.25, 8);
+	}
+	const covers = [ink.red, '#27597c', ink.gold, '#3f8a5c', ink.orange, '#7d4a6b'];
+	const pile = (px: number, y: number, pz: number, count: number) => {
+		for (let i = 0; i < count; i++) {
+			const turn = rand() * 0.8 - 0.4;
+			b.box(0.36, 0.075, 0.27, covers[Math.floor(rand() * 6)], px, y + i * 0.08, pz, [0, turn, 0]);
+			b.box(0.34, 0.05, 0.275, ink.paper, px + 0.012, y + 0.012 + i * 0.08, pz, [0, turn, 0]);
+		}
+	};
+	const crateOfBooks = (px: number, pz: number) => {
+		b.box(0.62, 0.42, 0.5, ink.woodTop, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top + 0.36, pz);
+		for (let i = 0; i < 5; i++)
+			b.box(0.09, 0.2, 0.36, covers[(i * 5 + 1) % 6], px - 0.22 + i * 0.11, top + 0.36, pz);
+	};
+	crateOfBooks(x + 0.6, from - 0.9);
+	pile(x + 0.62, top, from - 1.65, 5);
+	pile(x - 0.66, top, from - 0.75, 7);
 }
 
 /** Everything on the library's island except the platform. */
@@ -410,9 +493,10 @@ export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
 	const grass = lawn(b, 15);
 	sand(b, LIBRARY, rand);
 	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
-	b.at(1.4, 0, -5.95, 0, () => temple(b, new Batch(), 0, 0), 0.62);
-	glow.at(1.4, 0, -5.95, 0, () => temple(new Batch(), glow, 0, 0), 0.62);
+	b.at(2.3, 0, -6.6, 0, () => temple(b, new Batch(), 0, 0), 0.5);
+	glow.at(2.3, 0, -6.6, 0, () => temple(new Batch(), glow, 0, 0), 0.5);
 
+	pier(b, glow, seeded(51));
 	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
 	for (const [more, y, color] of [
 		[0.4, 0.026, ink.earth],
@@ -472,7 +556,14 @@ export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
 		glow,
 		LIBRARY,
 		grass,
-		[room, [-6.5, -4.4, 1.7, 2.1], [1.4, -6, 2, 2], [1.1, 6.4, 3.4, 1.1], [-3, 6.4, 0.7, 0.7]],
+		[
+			room,
+			[-4.6, -6.4, 1.7, 1.7],
+			[2.3, -6.5, 1.8, 1.4],
+			[dock.x, -7, 1.7, 2],
+			[1.1, 6.4, 3.4, 1.1],
+			[-3, 6.4, 0.7, 0.7]
+		],
 		river.getPoints(40)
 	);
 }
@@ -481,7 +572,7 @@ export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
 export function strays(b: Batch) {
 	const rand = seeded(13);
 	for (const [i, [x, y, z, s]] of [
-		[15.5, 1, -12.5, 1.15],
+		[17.5, 1, -13.5, 1.05],
 		[-5.5, -3.4, 12.6, 1.15]
 	].entries())
 		b.at(

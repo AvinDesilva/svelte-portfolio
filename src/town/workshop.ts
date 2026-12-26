@@ -10,6 +10,7 @@ import {
 	garland,
 	lampPost,
 	portrait,
+	poster,
 	shavings,
 	slab,
 	stand,
@@ -62,6 +63,8 @@ export function workshop(room: Room, crowd: Crowd) {
 	stand(b, -2.5, wz - 0.02, 0, 1.95, 2.55, () => {
 		b.box(1.75, 1.05, 0.07, ink.woodTop, 0, 1.32, 0.06);
 		b.box(1.62, 0.92, 0.06, ink.dark, 0, 1.385, 0.08);
+		// The back is painted for whoever walks past outside.
+		b.at(0, 0, 0, Math.PI, () => poster(b, 1.75, 1.05, 1.32, '#2c7da3'));
 	});
 	[0.3, 0.55, 0.42, 0.72, 0.22, 0.6, 0.5].forEach((h, i) =>
 		glow.box(
@@ -77,6 +80,7 @@ export function workshop(room: Room, crowd: Crowd) {
 	// Every tool has its own peg
 	stand(b, 2.4, wz - 0.02, 0, 2.2, 2.55, () => {
 		b.box(2.1, 1.3, 0.05, ink.woodLight, 0, 1.05, 0.05);
+		b.at(0, 0, 0, Math.PI, () => poster(b, 2, 1.2, 1.1, '#b8434a'));
 		b.box(2.15, 0.06, 0.34, ink.woodTop, 0, 0.62, 0.12);
 		clutter(b, -0.95, 0.95, 0.68, 0.14, 0.32);
 		for (let i = 0; i < 7; i++) {
@@ -105,6 +109,7 @@ export function workshop(room: Room, crowd: Crowd) {
 	// Along the left: a second cupboard, and plans for a treehouse over the drawing desk
 	cupboard(b, wx + 0.3, 3.2, quarter, 1.15, 2.2);
 	stand(b, wx, 0.55, quarter, 2.7, 2.6, () => {
+		b.at(0, 0, 0, Math.PI, () => poster(b, 2.4, 1.1, 1.2, '#3f8a5c'));
 		frame(b, -0.45, 2.3, 0.04, 0, 1.6, 1.1, '#22557f', () => {
 			for (const [x, y, w, h] of [
 				[-0.25, -0.35, 0.03, 0.3],
@@ -331,12 +336,12 @@ export function workshop(room: Room, crowd: Crowd) {
 	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.55, 17);
 	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.5, 15);
 	// The forge and its chimney
-	b.box(1.1, 0.8, 0.9, ink.stoneDark, -2.9, 0, -5);
-	b.box(1.2, 0.1, 1, ink.stone, -2.9, 0.8, -5);
-	b.cyl(0.24, 0.42, 1.7, ink.stoneDark, -2.9, 0.9, -5.05, 6);
-	b.cyl(0.32, 0.32, 0.14, ink.stone, -2.9, 2.6, -5.05, 6);
-	glow.box(0.5, 0.36, 0.04, '#ff9a3d', -2.9, 0.22, -5.46);
-	glow.box(0.04, 0.36, 0.42, '#ff9a3d', -2.34, 0.22, -5);
+	b.box(1.1, 0.8, 0.9, ink.stoneDark, -2.9, 0, -6.1);
+	b.box(1.2, 0.1, 1, ink.stone, -2.9, 0.8, -6.1);
+	b.cyl(0.24, 0.42, 1.7, ink.stoneDark, -2.9, 0.9, -6.15, 6);
+	b.cyl(0.32, 0.32, 0.14, ink.stone, -2.9, 2.6, -6.15, 6);
+	glow.box(0.5, 0.36, 0.04, '#ff9a3d', -2.9, 0.22, -5.64);
+	glow.box(0.04, 0.36, 0.42, '#ff9a3d', -2.34, 0.22, -6.1);
 
 	const { x: X, z: Z } = WORKSHOP;
 	const y = FLOOR;
@@ -434,7 +439,7 @@ export function workshop(room: Room, crowd: Crowd) {
 
 			smoke.forEach((s, i) => {
 				const k = (t * 0.16 + i / 4) % 1;
-				s.position.set(X - 2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, Z - 5.05);
+				s.position.set(X - 2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, Z - 6.15);
 				s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 * smoking + 0.001);
 			});
 		}

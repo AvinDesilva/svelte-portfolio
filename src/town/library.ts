@@ -1,5 +1,16 @@
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from './platform';
-import { bench, crate, frame, garland, lampPost, portrait, slab, stand, tools } from './furniture';
+import {
+	bench,
+	crate,
+	frame,
+	garland,
+	lampPost,
+	portrait,
+	poster,
+	slab,
+	stand,
+	tools
+} from './furniture';
 import { ink, seeded } from './kit';
 import { LIBRARY, perch } from './land';
 import type { Crowd } from './people';
@@ -35,66 +46,71 @@ export function library(room: Room, crowd: Crowd) {
 	const quarter = Math.PI / 2;
 	const cover = () => covers[Math.floor(rand() * covers.length)];
 
-	/** A bookcase with its own small roof against the rain. It faces +z before it is turned. */
-	const bookcase = (x: number, z: number, ry: number, w: number) =>
-		b.at(x, FLOOR, z, ry, () => {
-			b.box(w, 2.26, 0.05, ink.woodDeep, 0, 0, 0.03);
-			for (const s of [-1, 1]) {
-				b.box(0.09, 2.26, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
-				b.box(0.05, 1.96, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
-			}
-			b.box(w + 0.2, 0.1, 0.54, ink.woodTop, 0, 2.26, 0.25);
-			b.box(w + 0.24, 0.05, 0.74, ink.leaf, 0, 2.42, 0.27, [0.16, 0, 0]);
-			b.box(w + 0.24, 0.07, 0.07, ink.leafDark, 0, 2.31, 0.62);
-			b.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
-			for (let r = 0; r < 4; r++) {
-				const y = 0.12 + r * 0.54;
-				b.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
-				let a = -w / 2 + 0.1;
-				while (a < w / 2 - 0.12) {
-					const k = rand();
-					if (k < 0.05) {
-						// Something other than a book: a skull-white bust, a pot or a small globe
-						b.ball(
-							0.1,
-							['#e2d3ae', '#3b8f96', ink.gold][Math.floor(rand() * 3)],
-							a + 0.12,
-							y + 0.17,
-							0.25,
-							1
-						);
-						b.cyl(0.04, 0.08, 0.07, ink.woodDark, a + 0.12, y + 0.05, 0.25, 7);
-						a += 0.27;
-					} else if (k < 0.12) {
-						for (let i = 0; i < 4; i++)
-							b.box(0.3, 0.055, 0.22, cover(), a + 0.17, y + 0.05 + i * 0.057, 0.25, [
-								0,
-								rand() * 0.3 - 0.15,
-								0
-							]);
-						a += 0.36;
-					} else {
-						const t = 0.055 + rand() * 0.06;
-						const h = 0.27 + rand() * 0.16;
-						b.box(t - 0.008, h, 0.27, cover(), a + t / 2, y + 0.05, 0.24 + rand() * 0.03, [
+	const shelves = (w: number, first: number) => {
+		b.box(w, 2.26, 0.05, ink.woodDeep, 0, 0, 0.03);
+		for (const s of [-1, 1]) {
+			b.box(0.09, 2.26, 0.44, ink.wood, (s * w) / 2, 0, 0.23);
+			b.box(0.05, 1.96, 0.02, ink.woodTop, (s * w) / 2, 0.15, 0.455);
+		}
+		b.box(w + 0.2, 0.1, 0.54, ink.woodTop, 0, 2.26, 0.25);
+		b.box(w + 0.24, 0.05, 0.74, ink.leaf, 0, 2.42, 0.27, [0.16, 0, 0]);
+		b.box(w + 0.24, 0.07, 0.07, ink.leafDark, 0, 2.31, 0.62);
+		b.box(w + 0.1, 0.12, 0.48, ink.woodDark, 0, 0, 0.24);
+		for (let r = first; r < 4; r++) {
+			const y = 0.12 + r * 0.54;
+			b.box(w, 0.05, 0.42, ink.woodTop, 0, y, 0.23);
+			let a = -w / 2 + 0.1;
+			while (a < w / 2 - 0.12) {
+				const k = rand();
+				if (k < 0.05) {
+					// Something other than a book: a skull-white bust, a pot or a small globe
+					b.ball(
+						0.1,
+						['#e2d3ae', '#3b8f96', ink.gold][Math.floor(rand() * 3)],
+						a + 0.12,
+						y + 0.17,
+						0.25,
+						1
+					);
+					b.cyl(0.04, 0.08, 0.07, ink.woodDark, a + 0.12, y + 0.05, 0.25, 7);
+					a += 0.27;
+				} else if (k < 0.12) {
+					for (let i = 0; i < 4; i++)
+						b.box(0.3, 0.055, 0.22, cover(), a + 0.17, y + 0.05 + i * 0.057, 0.25, [
 							0,
-							0,
-							k > 0.95 ? -0.16 : 0
+							rand() * 0.3 - 0.15,
+							0
 						]);
-						if (k > 0.55)
-							b.box(
-								t - 0.004,
-								0.025,
-								0.272,
-								k > 0.75 ? ink.gold : ink.paper,
-								a + t / 2,
-								y + 0.05 + h * 0.7,
-								0.245
-							);
-						a += t + (k > 0.95 ? 0.06 : 0);
-					}
+					a += 0.36;
+				} else {
+					const t = 0.055 + rand() * 0.06;
+					const h = 0.27 + rand() * 0.16;
+					b.box(t - 0.008, h, 0.27, cover(), a + t / 2, y + 0.05, 0.24 + rand() * 0.03, [
+						0,
+						0,
+						k > 0.95 ? -0.16 : 0
+					]);
+					if (k > 0.55)
+						b.box(
+							t - 0.004,
+							0.025,
+							0.272,
+							k > 0.75 ? ink.gold : ink.paper,
+							a + t / 2,
+							y + 0.05 + h * 0.7,
+							0.245
+						);
+					a += t + (k > 0.95 ? 0.06 : 0);
 				}
 			}
+		}
+	};
+	/** A bookcase with its own small roof against the rain, and books on both sides. It faces +z before it is turned. */
+	const bookcase = (x: number, z: number, ry: number, w: number) =>
+		b.at(x, FLOOR, z, ry, () => {
+			shelves(w, 0);
+			// The lowest shelf on the outside is hidden by the wall.
+			b.at(0, 0, 0, Math.PI, () => shelves(w, 1));
 		});
 	bookcase(-3.55, wz, 0, 2.3);
 	bookcase(-1.1, wz, 0, 2.3);
@@ -108,6 +124,7 @@ export function library(room: Room, crowd: Crowd) {
 	// A notice board behind the reading corner
 	stand(b, 3.75, wz, 0, 1.7, 2.3, () => {
 		b.box(1.6, 1.05, 0.05, '#b98a55', 0, 0.95, 0.04);
+		b.at(0, 0, 0, Math.PI, () => poster(b, 1.6, 1.05, 0.95, '#2c7da3'));
 		frame(b, -0.45, 1.9, 0.05, 0, 0.5, 0.66, '#d9c08a', () =>
 			b.at(0, 0.05, 0, 0, () => portrait(b, '#8c5230', ink.leaf))
 		);

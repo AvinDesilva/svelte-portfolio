@@ -2,7 +2,7 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<title>Avin's mind palace</title>
+		<title>Avin's islands</title>
 		<meta
 			name="claude:search"
 			content="A personal site drawn as two jungle islands floating in a night sky, joined by rope bridges and full of monkeys: an open-air workshop that holds projects and an open-air library that holds notes. Everything rises into place when the page opens. Visitors spin and zoom the islands, tap one to look closer and read, and press a macaw carrying a monkey with a glass ball of dice to change the colours."
@@ -18,8 +18,11 @@
 	</head>
 	<body>
 		<header>
-			<h1><a href="#town-square">Avin's mind palace</a></h1>
-			<p>The workshop is where I build things. The library is where I read and take notes.</p>
+			<h1><a href="#town-square">Avin's islands</a></h1>
+			<p>
+				Monkeys build my projects in the workshop and study my notes in the library. Select an
+				island to learn more.
+			</p>
 			<nav aria-label="Places">
 				<a href="#workshop">Projects</a>
 				<a href="#library">Notes</a>
@@ -29,10 +32,10 @@
 		<div id="stage">
 			<canvas id="town" aria-hidden="true"></canvas>
 			<a class="sign" href="#workshop" data-place="workshop"
-				><span><strong>Workshop</strong> Projects</span></a
+				><span><strong>Workshop</strong> <small>Projects</small></span></a
 			>
 			<a class="sign" href="#library" data-place="library"
-				><span><strong>Library</strong> Notes</span></a
+				><span><strong>Library</strong> <small>Notes</small></span></a
 			>
 			<a class="tag" href="#battle-review" data-bench="battle-review"><span>Battle Review</span></a>
 			<a class="tag" href="#tup-calculator" data-bench="tup-calculator"

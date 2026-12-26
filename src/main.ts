@@ -30,13 +30,14 @@ async function open() {
 		canvas: $<HTMLCanvasElement>('#town'),
 		stage: $('#stage'),
 		corner: $('#dice'),
+		heading: $('header'),
 		calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		insets() {
 			const panel = sections.find((s) => s.classList.contains('open'));
 			if (narrow.matches)
 				return panel
 					? { top: 40, right: 8, bottom: panel.offsetHeight + 8, left: 8 }
-					: { top: 140, right: 0, bottom: 20, left: 0 };
+					: { top: 116, right: 0, bottom: 28, left: 0 };
 			return panel
 				? { top: 70, right: panel.offsetWidth + 16, bottom: 40, left: 16 }
 				: { top: 16, right: 16, bottom: 8, left: 16 };
@@ -55,7 +56,7 @@ async function open() {
 
 	for (const sign of document.querySelectorAll<HTMLElement>('.sign')) {
 		const name = sign.dataset.place as 'workshop' | 'library';
-		town.label(sign, town.signs[name]);
+		town.sign(sign, name);
 		sign.addEventListener('pointerenter', () => town.hover(name));
 		sign.addEventListener('pointerleave', () => town.hover(null));
 	}
