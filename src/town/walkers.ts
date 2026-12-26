@@ -35,7 +35,7 @@ export interface Walker {
 	start: number;
 	/** Shows and hides what is carried. `t` is the time, `x` the place. */
 	carry?: (t: number, x: number) => void;
-	arms: (who: Monkey, step: number) => void;
+	arms: (who: Monkey, step: number, x: number) => void;
 }
 
 /** Sends a monkey around a round that stays on its own island. */
@@ -50,17 +50,19 @@ export function stroll(w: Walker, height = floorAt) {
 		w.who.place(p.x, height(p.x, p.z), p.z, facing);
 		w.who.stride(step);
 		w.who.head.rotation.x = -0.08;
-		w.arms(w.who, step);
+		w.arms(w.who, step, p.x);
 		w.carry?.(t, p.x);
 	};
 }
 
 /** The monkeys that wander in and out of all rooms and over the bridges. */
 export function travellers(crew: Troop) {
-	const both = (who: Monkey) => {
-		who.reach(0, -0.95, -0.5, 0.15);
-		who.reach(1, -0.95, -0.5, -0.15);
+	/** Both hands under something held at height `y`. */
+	const under = (y: number) => (who: Monkey) => {
+		who.grab(0, -0.14, y, 0.41);
+		who.grab(1, 0.14, y, 0.41);
 	};
+	const lantern = under(0.1);
 	const free = (who: Monkey, step: number) => {
 		who.swing(0, step);
 		who.swing(1, step);
@@ -70,8 +72,11 @@ export function travellers(crew: Troop) {
 	const courier = new Monkey(crew, { fur: '#8c5230', top: ink.gold });
 	const idea = courier.joint(courier.body, 0, 0.3, 0.46);
 	courier.hang('ball', idea, '#ffe9a0', [1, 1, 1]);
-	const plank = courier.joint(courier.body, 0, 0.26, 0.4);
-	courier.hang('box', plank, ink.woodLight, [1.3, 0.09, 0.2]);
+	// The planks lie on its shoulder, clear of the ear.
+	const plank = courier.joint(courier.body, 0.33, 0.335, 0.1);
+	courier.hang('box', plank, ink.woodLight, [0.2, 0.042, 1.3], [0, -0.023, 0.05]);
+	courier.hang('box', plank, ink.woodTop, [0.19, 0.042, 1.3], [0, 0.023, -0.05]);
+	const atLibrary = (x: number) => x > 6.5;
 
 	const porter = new Monkey(crew, { fur: '#4a3226', top: '#3b8f96', cap: ink.red });
 	for (let i = 0; i < 4; i++)
@@ -101,34 +106,42 @@ export function travellers(crew: Troop) {
 	const elder = new Monkey(crew, { fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
 	elder.hang('limb', elder.hands[1], ink.woodLight, [0.05, 0.8, 0.05], [0, 0.35, 0.04]);
 
+	// Keeps its ears up, off the planks
+	courier.look(0, 0, 0.7);
+	elder.look(0, 0, -0.4);
+
 	const walkers: Walker[] = [
-		{ who: guard, round: rounds.around, lap: 96, start: 0.08, arms: free },
-		{ who: baker, round: rounds.around, lap: 96, start: 0.3, arms: both },
-		{ who: runner, round: rounds.around, lap: 96, start: 0.6, arms: free },
+		{ who: guard, round: rounds.around, lap: 166, start: 0.08, arms: free },
+		{ who: baker, round: rounds.around, lap: 166, start: 0.3, arms: under(0.08) },
+		{ who: runner, round: rounds.around, lap: 166, start: 0.6, arms: free },
 		{
 			who: elder,
 			round: rounds.around,
-			lap: 96,
+			lap: 166,
 			start: 0.82,
 			arms(who, step) {
 				who.swing(0, step);
-				who.reach(1, -0.75 + Math.sin(step) * 0.2, -0.5, 0.15);
+				who.reach(1, -0.95 + Math.sin(step) * 0.11, -0.5, 0.15);
 			}
 		},
 		{
 			who: courier,
 			round: rounds.both,
-			lap: 62,
+			lap: 107,
 			start: 0.18,
-			arms: both,
+			arms(who, step, x) {
+				if (atLibrary(x)) return lantern(who);
+				who.swing(0, step);
+				who.grab(1, 0.33, 0.2, 0.36);
+			},
 			carry(t, x) {
-				const out = x > 6.5;
+				const out = atLibrary(x);
 				idea.scale.setScalar(out ? 0.19 + Math.sin(t * 3) * 0.02 : 0.0001);
 				plank.scale.setScalar(out ? 0.0001 : 1);
 			}
 		},
-		{ who: porter, round: rounds.both, lap: 62, start: 0.6, arms: both },
-		{ who: stroller, round: rounds.both, lap: 62, start: 0.9, arms: free }
+		{ who: porter, round: rounds.both, lap: 107, start: 0.6, arms: under(0.02) },
+		{ who: stroller, round: rounds.both, lap: 107, start: 0.9, arms: free }
 	];
 	const acts = walkers.map((w) => stroll(w, ground));
 	return (t: number) => {

@@ -24,7 +24,10 @@ import {
 	Vector3,
 	type Camera
 } from 'three';
-import { faceShape } from './face';
+import { faceShape, mouthShape } from './face';
+
+/** Length of a monkey's upper arm, and of its lower one. */
+export const ARM = 0.44;
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
@@ -34,6 +37,9 @@ const shapes = {
 	dot: () => new SphereGeometry(1, 14, 10),
 	skull: () => new SphereGeometry(1, 26, 18),
 	face: faceShape,
+	mouth: () => mouthShape(),
+	tongue: () => mouthShape('tongue'),
+	smile: () => mouthShape('smile'),
 	/** The inside of an ear: a round rim, a hollow and a soft bump in the middle. */
 	ear: () =>
 		new LatheGeometry(
@@ -54,6 +60,8 @@ const shapes = {
 	dome: () => new SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
 	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
 	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
+	/** Half an arm, from one joint to the next, with ends as round as it is thick. */
+	arm: () => new CapsuleGeometry(0.05, ARM, 3, 8).translate(0, -ARM / 2, 0),
 	box: () => new BoxGeometry(1, 1, 1),
 	disc: () => new CylinderGeometry(1, 1, 1, 12),
 	ring: () => new TorusGeometry(1, 0.2, 5, 14),

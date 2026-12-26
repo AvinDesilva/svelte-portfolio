@@ -1,6 +1,6 @@
-import { Object3D } from 'three';
-import { Creature, type Part, type Size, type Troop } from './crowd';
-import { onFace, SKULL } from './face';
+import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three';
+import { ARM, Creature, type Part, type Size, type Troop } from './crowd';
+import { MOUTH, onFace, SKULL } from './face';
 
 export interface Look {
 	fur: string;
@@ -23,14 +23,30 @@ const HIPS = 0.38;
 /** From the hip to the ankle, and how high the ankle is when the foot is flat on the ground. */
 const LEG = 0.3;
 const ANKLE = HIPS - LEG;
-/** Where the mouth hangs from, just under the muzzle. */
-const MOUTH = 0.135;
 /** Turns the tail up, to keep it off the ground when sitting low. */
 const TAIL_UP = 0.7;
+/** Where an ear grows from the side of the head. */
+const EAR = { x: 0.3, y: 0.26 };
 /** How far the legs swing when walking. */
-const SWING = 0.6;
+const SWING = 0.33;
+/** How far the body goes down at each step. */
+const BOUNCE = 0.07;
 /** Ground that one turn of `stride` covers for each radian, so that a walker's feet stay where they are put. */
 export const PACE = (4 * LEG * Math.sin(SWING) * SIZE) / (Math.PI * 2);
+
+/** The length of arm that `work` is measured in. */
+const WORK = 0.35;
+const DOWN = new Vector3(0, -1, 0);
+// Used again for every grip
+const aim = new Vector3();
+const pole = new Vector3();
+const upper = new Vector3();
+const lower = new Vector3();
+const turned = new Quaternion();
+const held = new Quaternion();
+const angles = new Euler();
+const point = new Vector3();
+const upright = new Matrix4();
 
 /** One monkey: joints that can be turned, with shapes hung on them. */
 export class Monkey extends Creature {
@@ -44,10 +60,19 @@ export class Monkey extends Creature {
 	hips: [Object3D, Object3D];
 	knees: [Object3D, Object3D];
 	ankles: [Object3D, Object3D];
+	/** Each turns where it grows from the head. */
+	ears: [Object3D, Object3D];
 	private lids: Object3D;
 	private jaw: Object3D;
 	/** How far the eyes are shut between blinks, from 0 to 1. */
 	private drowsy = 0;
+	/** How far the ears are up, from -1 to 1, and how far they have got. */
+	private perk = 0;
+	private perked = 0;
+	/** The ears hang on a spring behind the head: where that is, how fast it goes, and when that was. */
+	private trail = new Vector3();
+	private pull = new Vector3();
+	private then = -1;
 
 	constructor(troop: Troop, look: Look) {
 		super(troop);
@@ -55,47 +80,39 @@ export class Monkey extends Creature {
 		this.root.add(this.body);
 		this.body.position.y = HIPS;
 		// A short round body
-		this.hang('torso', this.body, top ?? fur, [1.08, 0.36, 0.95], [0, -0.05, 0]);
-		this.hang('bead', this.body, bib ?? fur, [0.225, 0.13, 0.2], [0, -0.03, 0]);
+		this.hang('torso', this.body, top ?? fur, [1.3, 0.36, 1.14], [0, -0.05, 0]);
+		this.hang('bead', this.body, bib ?? fur, [0.27, 0.13, 0.24], [0, -0.03, 0]);
 		if (bib) {
-			this.hang('torso', this.body, bib, [1.14, 0.16, 1.01], [0, -0.06, 0]);
-			this.hang('box', this.body, bib, [0.22, 0.15, 0.05], [0, 0.15, 0.175]);
+			this.hang('torso', this.body, bib, [1.37, 0.16, 1.21], [0, -0.06, 0]);
+			this.hang('box', this.body, bib, [0.26, 0.15, 0.05], [0, 0.15, 0.21]);
 			for (const s of [-1, 1])
-				this.hang('box', this.body, bib, [0.045, 0.16, 0.38], [s * 0.11, 0.24, 0]);
-		} else if (!top) this.hang('dot', this.body, face, [0.15, 0.15, 0.09], [0, 0.1, 0.14]);
+				this.hang('box', this.body, bib, [0.05, 0.16, 0.45], [s * 0.13, 0.24, 0]);
+		} else if (!top) this.hang('dot', this.body, face, [0.18, 0.15, 0.108], [0, 0.1, 0.168]);
 
-		// A big head: heart-shaped face in one piece, wide muzzle, open smile and very large round ears
+		// A big head: heart-shaped face in one piece, open smile and very large round ears
 		const { head } = this;
 		head.position.y = 0.33;
+		head.scale.setScalar(1.05);
 		this.body.add(head);
 		this.hang('skull', head, fur, SKULL.size, SKULL.at);
 		this.hang('face', head, face, [1, 1, 1]);
-		// The mouth hangs from the muzzle, and the eyelids from the top of the eyes, so both can shut.
-		const mouth = onFace(0, 0.075);
-		this.jaw = this.joint(head, 0, MOUTH, 0);
-		this.hang(
-			'dot',
-			this.jaw,
-			'#7d2230',
-			[0.15, 0.075, 0.05],
-			[0, 0.075 - MOUTH, mouth.at[2] - 0.02]
-		);
-		this.hang(
-			'dot',
-			this.jaw,
-			'#f2849a',
-			[0.1, 0.035, 0.045],
-			[0, 0.04 - MOUTH, mouth.at[2] - 0.008]
-		);
+		// The mouth hangs from its upper edge, and the eyelids from the top of the eyes, so both can shut.
+		this.jaw = this.joint(head, ...MOUTH.at);
+		this.jaw.rotation.x = MOUTH.tilt;
+		this.hang('smile', head, '#6b2420', [1, 1, 1], MOUTH.at, [MOUTH.tilt, 0, 0]);
+		this.hang('mouth', this.jaw, '#7d2230', [1, 1, 1]);
+		this.hang('tongue', this.jaw, '#f2849a', [1, 1, 1]);
 		this.lids = this.joint(head, 0, 0.425, 0);
 		/** Lays a shape flat on the skin. */
 		const lay = (part: Part, color: string, size: Size, x: number, y: number, out = 0) => {
 			const { at, turn } = onFace(x, y, out);
 			this.hang(part, head, color, size, at, turn);
 		};
+		this.ears = [this.joint(head, -EAR.x, EAR.y), this.joint(head, EAR.x, EAR.y)];
 		for (const s of [-1, 1]) {
-			this.hang('dot', head, fur, [0.2, 0.205, 0.06], [s * 0.46, 0.26, -0.03]);
-			this.hang('ear', head, face, [0.17, 0.175, 0.06], [s * 0.465, 0.26, 0.034]);
+			const ear = this.ears[s < 0 ? 0 : 1];
+			this.hang('dot', ear, fur, [0.2, 0.205, 0.06], [s * 0.16, 0, -0.03]);
+			this.hang('ear', ear, face, [0.17, 0.175, 0.06], [s * 0.165, 0, 0.034]);
 			// Tall brown eyes with a spark of light
 			lay('dot', '#6e4413', [0.062, 0.095, 0.018], s * 0.118, 0.325);
 			lay('dot', '#2b1807', [0.038, 0.062, 0.014], s * 0.112, 0.31, 0.009);
@@ -125,7 +142,8 @@ export class Monkey extends Creature {
 			this.hang('dot', head, fur, [0.075, 0.13, 0.075], [0, 0.6, -0.03]);
 			this.hang('dot', head, fur, [0.05, 0.09, 0.05], [0.035, 0.69, -0.04], [0, 0, -0.5]);
 		}
-		this.tail = this.joint(this.body, 0, 0, -0.16);
+		this.tail = this.joint(this.body, 0, 0, -0.19);
+		this.tail.scale.setScalar(1.15);
 		this.hang('tail', this.tail, fur, [1.1, 1.25, 1.1]);
 
 		const joints = (w: number, y: number, long: number, thick: number, c1: string, c2: string) => {
@@ -138,17 +156,22 @@ export class Monkey extends Creature {
 				this.body.add(a);
 				a.add(b);
 				b.add(end);
-				// A limb is rounded off beyond its length, so it is made shorter to end inside the next joint.
-				this.hang('limb', a, c1, [thick, long * 0.75, thick]);
-				this.hang('limb', b, c2, [thick * 0.92, long * 0.75, thick * 0.92]);
+				if (long === ARM) {
+					this.hang('arm', a, c1, [1, 1, 1]);
+					this.hang('arm', b, c2, [0.92, 1, 0.92]);
+				} else {
+					// A limb is rounded off beyond its length, so it is made shorter to end inside the next joint.
+					this.hang('limb', a, c1, [thick, long * 0.75, thick]);
+					this.hang('limb', b, c2, [thick * 0.92, long * 0.75, thick * 0.92]);
+				}
 				return [a, b, end];
 			});
 			return [0, 1, 2].map((k) => [pairs[0][k], pairs[1][k]]) as [Object3D, Object3D][];
 		};
 		[this.arms, this.elbows, this.hands] = joints(
-			0.2,
+			0.22,
 			0.25,
-			0.35,
+			ARM,
 			0.1,
 			bib && top ? top : (top ?? fur),
 			fur
@@ -160,10 +183,11 @@ export class Monkey extends Creature {
 		this.hang('shade', this.root, '#041a2b', [1, 1, 1], [0, 0.02, 0]);
 		this.look();
 		this.idle = (t, i) => {
-			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.45;
+			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.25;
 			// A blink every few seconds, each monkey in its own time
 			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
 			this.shut(Math.max(this.drowsy, blink));
+			this.flop(t, i);
 		};
 	}
 
@@ -173,9 +197,57 @@ export class Monkey extends Creature {
 		else this.lids.scale.setScalar(0.0001);
 	}
 
-	/** Changes the face: how wide the mouth is open and how far the eyes are shut, both from 0 to 1. */
-	look(mouth = 1, drowsy = 0) {
-		this.jaw.scale.y = 0.2 + mouth * 0.8;
+	/** Moves the ears: they follow the mood, bounce after the head and twitch now and then. */
+	private flop(t: number, i: number) {
+		const dt = t - this.then;
+		this.then = t;
+		const { trail, pull } = this;
+		const now = aim.setFromMatrixPosition(this.head.matrixWorld);
+		if (dt < 0 || dt > 0.25 || trail.distanceToSquared(now) > 0.25) {
+			// Starts at rest, also after a jump
+			trail.copy(now);
+			pull.set(0, 0, 0);
+			this.perked = this.perk;
+		} else {
+			this.perked += (this.perk - this.perked) * (1 - Math.exp(-dt * 7));
+			const steps = Math.ceil(dt / 0.017);
+			const h = steps && dt / steps;
+			for (let k = 0; k < steps; k++) {
+				pull.addScaledVector(point.copy(now).sub(trail), 190 * h).multiplyScalar(Math.exp(-9 * h));
+				trail.addScaledVector(pull, h);
+			}
+		}
+		const behind = point
+			.copy(trail)
+			.sub(now)
+			.applyQuaternion(
+				turned.setFromRotationMatrix(upright.extractRotation(this.head.matrixWorld)).invert()
+			);
+		const limit = (x: number, most: number) => Math.max(-most, Math.min(most, x));
+		const bounce = limit(behind.y * 4, 0.45);
+		const swept = limit(behind.z * 2.5, 0.35);
+		// One quick flick every few seconds, now of the one ear and then of the other
+		const beat = 4.3 + (i % 5) * 0.7;
+		const at = t + i * 2.13;
+		const since = at % beat;
+		const flick = since < 0.45 ? Math.sin(since * 42) * (1 - since / 0.45) * 0.24 : 0;
+		const which = Math.floor(at / beat) % 2;
+		for (const k of [0, 1] as const) {
+			const s = k ? 1 : -1;
+			const up = this.perked * 0.42 + bounce + (which === k ? flick : 0);
+			this.ears[k].rotation.set(0, s * (Math.min(0, this.perked) * -0.35 - swept), s * up);
+		}
+	}
+
+	/**
+	 * Changes the expression: how wide the mouth is open and how far the eyes are shut, both from 0 to 1, and
+	 * the ears, from -1 for hanging down to 1 for pricked up.
+	 */
+	look(mouth = 0, drowsy = 0, ears = 0) {
+		this.perk = ears;
+		// Shut, only the smile is left.
+		if (mouth > 0.04) this.jaw.scale.set(1, mouth, 1);
+		else this.jaw.scale.setScalar(0.0001);
 		this.drowsy = drowsy;
 		this.shut(drowsy);
 		return this;
@@ -203,7 +275,47 @@ export class Monkey extends Creature {
 
 	reach(side: 0 | 1, arm: number, elbow: number, out = 0) {
 		this.arms[side].rotation.set(arm, 0, out);
-		this.elbows[side].rotation.x = elbow;
+		this.elbows[side].rotation.set(elbow, 0, 0);
+	}
+
+	/**
+	 * Puts a hand on a point, seen from the body, and bends the elbow to fit. The elbow points outwards
+	 * and a little down, or towards `bend`.
+	 */
+	grab(side: 0 | 1, x: number, y: number, z: number, bend: Size = [side ? 1 : -1, -0.5, -0.3]) {
+		const from = this.arms[side].position;
+		const way = aim.set(x, y, z).sub(from);
+		const far = Math.min(way.length(), ARM * 1.99);
+		way.normalize();
+		const out = pole
+			.set(...bend)
+			.addScaledVector(way, -pole.dot(way))
+			.normalize();
+		const half = far / 2;
+		const off = Math.sqrt(ARM * ARM - half * half);
+		upper.copy(way).multiplyScalar(half).addScaledVector(out, off).normalize();
+		lower.copy(way).multiplyScalar(half).addScaledVector(out, -off).normalize();
+		const arm = this.arms[side].quaternion.setFromUnitVectors(DOWN, upper);
+		this.elbows[side].quaternion
+			.setFromUnitVectors(DOWN, lower)
+			.premultiply(turned.copy(arm).invert());
+	}
+
+	/**
+	 * Holds a hand at its work. The angles are those of `reach`, but for an arm of the length that the benches,
+	 * tools and tables were laid out for. The longer arm bends to put the hand on the same spot, turned the same way.
+	 */
+	work(side: 0 | 1, arm: number, elbow: number, out = 0) {
+		const tool = held.setFromEuler(angles.set(arm, 0, out));
+		const spot = point.set(0, -WORK, 0).applyQuaternion(tool);
+		tool.multiply(turned.setFromEuler(angles.set(elbow, 0, 0)));
+		spot.add(aim.set(0, -WORK, 0).applyQuaternion(tool));
+		this.grab(side, (side ? 0.2 : -0.2) + spot.x, 0.25 + spot.y, spot.z);
+		this.hands[side].quaternion
+			.copy(this.arms[side].quaternion)
+			.multiply(this.elbows[side].quaternion)
+			.invert()
+			.multiply(tool);
 	}
 
 	/**
@@ -211,32 +323,37 @@ export class Monkey extends Creature {
 	 * while the other one is lifted forward.
 	 */
 	stride(phase: number) {
+		const height = HIPS - BOUNCE * Math.sin(phase) ** 2;
+		this.body.position.y = height;
 		for (const s of [0, 1] as const) {
 			const p = phase + s * Math.PI;
 			const lift = Math.max(0, -Math.cos(p));
 			// From 1 behind the body to -1 in front of it
 			const along = lift ? Math.sin(p) : Math.asin(Math.sin(p)) / (Math.PI / 2);
-			const hip = Math.asin(along * Math.sin(SWING));
-			this.hips[s].rotation.x = hip;
-			this.knees[s].rotation.x = lift;
-			this.ankles[s].rotation.x = -hip - lift;
-			if (!lift) this.body.position.y = ANKLE + LEG * Math.cos(hip);
+			// The knee bends as much as it takes to put the ankle there
+			const back = along * LEG * Math.sin(SWING);
+			const down = height - ANKLE - lift * 0.05;
+			const lean = Math.atan2(back, down);
+			const bend = Math.acos(Math.min(1, Math.hypot(back, down) / LEG));
+			this.hips[s].rotation.x = lean - bend;
+			this.knees[s].rotation.x = bend * 2;
+			this.ankles[s].rotation.x = -lean - bend;
 		}
-		this.body.rotation.z = Math.sin(phase) * 0.04;
+		this.body.rotation.z = Math.sin(phase) * 0.022;
 	}
 
-	/** Swings an arm along with the opposite leg. The elbow bends enough to keep the long arm off the ground. */
+	/** Swings an arm along with the opposite leg. The elbow bends back, to keep the long arm off the ground. */
 	swing(side: 0 | 1, phase: number) {
 		const s = side ? 1 : -1;
 		const back = Math.sin(phase) * s;
-		this.reach(side, back * 0.5, -1.25 - back * 0.4, s * 0.22);
+		this.grab(side, s * 0.36, -0.1 + back * 0.02, 0.13 - back * 0.19, [s * 0.6, 0, -1]);
 	}
 
-	/** An open book held in both hands. */
+	/** An open book held by its sides in both hands, with the pages towards the face. */
 	book(cover: string) {
 		const held = new Object3D();
 		held.position.set(0, 0.07, 0.52);
-		held.rotation.x = 0.75;
+		held.rotation.set(0.75, Math.PI, 0);
 		this.body.add(held);
 		for (const s of [-1, 1]) {
 			const half = new Object3D();
@@ -253,12 +370,9 @@ export class Monkey extends Creature {
 					[s * 0.105, 0.07 - i * 0.06, 0.013]
 				);
 		}
-		// On the ground the hands have to stay higher.
-		const [arm, elbow] = this.body.position.y < 0.2 ? [-0.95, -0.5] : [-0.45, -0.95];
-		this.reach(0, arm, elbow, 0.1);
-		this.reach(1, arm, elbow, -0.1);
+		this.grab(0, -0.24, 0.05, 0.5);
+		this.grab(1, 0.24, 0.05, 0.5);
 		this.head.rotation.x = 0.22;
-		this.look(0.15);
 		return held;
 	}
 }

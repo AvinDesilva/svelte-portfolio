@@ -142,19 +142,18 @@ export function pelican(crew: Troop, spot: Vector3) {
 		held.scale.setScalar(holding ? 1 : 0.0001);
 		const wave = t < LANDS && t > 2;
 		if (holding) {
-			keeper.reach(0, -0.95, -0.5, 0.15);
-			keeper.reach(1, -0.95, -0.5, -0.15);
+			keeper.grab(0, -0.23, 0.04, 0.52);
+			keeper.grab(1, 0.23, 0.04, 0.52);
 		} else {
 			const out = landed ? smooth((t - LANDS - 1) * 1.5) : 0;
-			const [arm, elbow] = [0.2 - out * 1.2, -1.35 + out * 1.05];
+			const [arm, elbow] = [0.2 - out * 1.2, -1.75 + out * 1.45];
 			keeper.reach(0, arm, elbow, -0.1);
-			keeper.reach(
-				1,
-				wave ? -2.7 : arm,
-				wave ? -0.3 : elbow,
-				wave ? 0.25 + Math.sin(t * 8) * 0.3 : 0.1
-			);
+			// Waves beside the ear, not through it
+			if (wave) keeper.grab(1, 0.78 + Math.sin(t * 8) * 0.08, 0.72, 0.2);
+			else keeper.reach(1, arm, elbow, 0.1);
 		}
-		keeper.head.rotation.set(landed ? 0 : -0.25, Math.sin(t * 0.8) * 0.2, 0);
+		// Calls out while it waves
+		keeper.look(wave ? 0.8 : 0, 0, wave || landed ? 0.7 : 0);
+		keeper.head.rotation.set(landed ? 0 : -0.25, Math.sin(t * 0.8) * 0.11, 0);
 	};
 }

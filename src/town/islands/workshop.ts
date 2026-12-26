@@ -113,7 +113,7 @@ function landscape(b: Batch, glow: Batch) {
 
 /** How wide the mouth is while eating: open for the bite, from 0 to 1, and chewing after it. */
 const chew = (bite: number, t: number) =>
-	bite > 0.7 ? (bite - 0.7) / 0.3 : 0.15 + Math.max(0, Math.sin(t * 9)) * 0.2;
+	bite > 0.7 ? (bite - 0.7) / 0.3 : Math.max(0, Math.sin(t * 9)) * 0.25;
 
 /** What stands in the workshop, and what its monkeys do there. */
 function furnish(room: Room, crew: Troop) {
@@ -476,57 +476,58 @@ function furnish(room: Room, crew: Troop) {
 		[0, 1.57, 0]
 	);
 
-	// Busy ones keep their mouths nearly shut.
-	for (const who of [judge, carver, drafter, climber]) who.look(0.15);
-	for (const who of [player, counter, planer]) who.look(0.4);
+	// Ears a little back, for work that takes care
+	for (const who of [planer, carver, drafter]) who.look(0, 0, -0.35);
+	judge.look(0, 0, 0.4);
 
 	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
 	return (t: number, lit: number) => {
 		const think = Math.sin(t * 0.9);
-		player.reach(1, -1.1 + Math.max(0, think) * -0.35, -0.4);
-		player.reach(0, -0.3, -2, 0.25);
+		player.work(1, -1.1 + Math.max(0, think) * -0.2, -0.4);
+		player.work(0, -0.3, -2, 0.25);
 		player.body.rotation.x = 0.14;
-		player.head.rotation.set(0.2, think * 0.25, 0);
-		judge.reach(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.18);
-		judge.reach(0, -0.6, -0.9);
-		judge.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.35, 0);
+		player.head.rotation.set(0.2, think * 0.14, 0);
+		judge.work(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.1);
+		judge.work(0, -0.6, -0.9);
+		judge.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.2, 0);
 
 		const c = (t * 0.45) % 1;
 		const lift = Math.sin(c * Math.PI);
-		counter.reach(1, -0.8 - lift * 0.9, -0.5 + lift * 0.3);
-		counter.reach(0, -0.9, -0.5);
-		counter.head.rotation.x = 0.2 - lift * 0.25;
+		counter.work(1, -1.05 - lift * 0.5, -0.4 + lift * 0.16);
+		counter.work(0, -0.9, -0.5);
+		counter.head.rotation.x = 0.13 - lift * 0.14;
 
 		const push = Math.sin(t * 2.6);
-		planer.body.rotation.x = 0.3 + push * 0.09;
-		planer.reach(1, -1.15 - push * 0.2, -0.25 + push * 0.2);
-		planer.reach(0, -1.05 - push * 0.2, -0.35 + push * 0.2);
+		planer.body.rotation.x = 0.3 + push * 0.05;
+		planer.work(1, -1.15 - push * 0.11, -0.25 + push * 0.11);
+		planer.work(0, -1.05 - push * 0.11, -0.35 + push * 0.11);
 		planer.head.rotation.x = 0.1;
-		const chip = Math.max(0, Math.sin(t * 5)) * 0.18;
+		const chip = Math.max(0, Math.sin(t * 5)) * 0.1;
 		carver.body.rotation.x = 0.24;
-		carver.reach(1, -1.1 - chip, -0.5);
-		carver.reach(0, -1.05, -0.45);
-		carver.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.3, 0);
+		carver.work(1, -1.1 - chip, -0.5);
+		carver.work(0, -1.05, -0.45);
+		carver.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.17, 0);
 		drafter.body.rotation.x = 0.16;
-		drafter.reach(1, -1.05 + Math.sin(t * 3) * 0.06, -0.4, Math.sin(t * 1.4) * 0.22);
-		drafter.reach(0, -0.95, -0.4);
-		drafter.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.35;
+		drafter.work(1, -1.05 + Math.sin(t * 3) * 0.033, -0.4, Math.sin(t * 1.4) * 0.12);
+		drafter.work(0, -0.95, -0.4);
+		drafter.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.2;
 
 		const beat = (t * 1.5) % 1;
 		const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
-		hammerer.reach(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
-		hammerer.reach(0, -1.15, -0.25);
-		hammerer.look(0.2 + swing * 0.5);
+		hammerer.work(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
+		hammerer.work(0, -1.15, -0.25);
+		// Lays its ears back at each blow
+		hammerer.look(swing * 0.4, 0, swing * 0.9 - 0.6);
 		const tap = Math.abs(Math.sin(t * 3.4));
-		climber.reach(1, -0.5 - tap * 0.7, -0.7);
-		climber.reach(0, -0.5, -0.5);
+		climber.work(1, -0.5 - tap * 0.4, -0.7);
+		climber.work(0, -0.5, -0.5);
 		climber.head.rotation.x = 0.35;
 		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
-		snacker.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
-		snacker.look(chew(bite, t));
-		snacker.reach(0, 0.3, -1.9);
-		snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.3;
+		snacker.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		snacker.look(chew(bite, t), 0, bite * 0.7);
+		snacker.reach(0, 0.3, -2.2);
+		snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.17;
 
 		smoke.forEach((s, i) => {
 			const k = (t * 0.16 + i / 4) % 1;
@@ -543,13 +544,13 @@ function outdoors(crew: Troop) {
 	const fetch = stroll({
 		who: fetcher,
 		round,
-		lap: 30,
+		lap: 52,
 		start: 0.35,
 		arms(who, step) {
 			who.swing(0, step);
 			// The long arm folds up, so the box clears the ground, and the wrist keeps it level.
-			who.reach(1, 0.6, -2.1);
-			who.hands[1].rotation.x = 1.5;
+			who.reach(1, 0.7, -2.5);
+			who.hands[1].rotation.x = 1.8;
 		}
 	});
 	const outside = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
@@ -566,30 +567,33 @@ function outdoors(crew: Troop) {
 		[0, 0, 0.08],
 		[0, 1.57, 0]
 	);
-	lookout.reach(0, 0.5, -2.3);
+	lookout.reach(0, 0.5, -2.5);
 	// Swinging on a vine from the tree's longest bough
 	const swing = new Object3D();
 	swing.position.copy(swingFrom);
 	crew.node.add(swing);
 	const swinger = new Monkey(crew, { fur: '#a2673a' });
 	swing.add(swinger.root);
-	swinger.root.position.set(0, -2.35, 0);
-	swinger.hang('limb', swinger.body, ink.leaf, [0.04, 1.9, 0.04], [0.24, 2.6, 0]);
+	// The vine runs past the ear and through the hand, straight up to the bough.
+	const grip = { x: 0.7, y: 0.64, z: 0.25 };
+	swinger.root.position.set(-grip.x * swinger.size, -2.35, -grip.z * swinger.size);
+	swinger.hang('limb', swinger.body, ink.leaf, [0.04, 0.87, 0.04], [grip.x, 1.15, grip.z]);
+	swinger.grab(1, grip.x, grip.y, grip.z);
+	swinger.look(0.9, 0, 0.7);
 
 	return (t: number) => {
 		fetch(t);
-		outside.head.rotation.y = Math.sin(t * 0.7) * 0.3;
+		outside.head.rotation.y = Math.sin(t * 0.7) * 0.17;
 		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
-		lookout.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
-		lookout.look(chew(bite, t));
-		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.7;
+		lookout.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		lookout.look(chew(bite, t), 0, 0.8);
+		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4;
 		for (const s of [0, 1] as const)
-			lookout.knees[s].rotation.x = 1.3 + Math.sin(t * 2 + s * 3) * 0.25;
+			lookout.knees[s].rotation.x = 1.3 + Math.sin(t * 2 + s * 3) * 0.14;
 		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
-		swinger.reach(1, -3, -0.1, -0.1);
-		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.6, -0.3, -0.5);
-		swinger.hips[0].rotation.x = Math.sin(t * 1.5 + 0.5) * 0.7;
-		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.5 - 0.3;
+		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.33, -0.3, -0.5);
+		swinger.hips[0].rotation.x = Math.sin(t * 1.5 + 0.5) * 0.4;
+		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.28 - 0.3;
 		swinger.knees[0].rotation.x = swinger.knees[1].rotation.x = 0.7;
 	};
 }

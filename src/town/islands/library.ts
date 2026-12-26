@@ -586,16 +586,14 @@ function furnish(room: Room, crew: Troop) {
 	const climber = new Monkey(crew, { fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
 	climber.place(-0.9, y + 0.7, -2.6, Math.PI);
 	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
-	student.look(0.15);
-	scholar.look(0.15);
-	climber.look(0.4);
 	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
 	typist.place(mx - 0.15, y, mz - 0.73).sit(0.42);
 	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
 	small.size = 0.85;
 	small.place(2.4, y + 0.12, 2.05, 0.9).squat();
 	const smallBook = small.book(ink.gold);
-	small.look(0.7);
+	// All ears for the story
+	small.look(0, 0, 0.9);
 	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
 	teller.place(3.3, y + 0.1, 2.1, -0.9).squat();
 	teller.book('#27597c');
@@ -607,56 +605,58 @@ function furnish(room: Room, crew: Troop) {
 	hanger.book('#3f8a5c');
 
 	return (t: number) => {
-		reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
+		reader.head.rotation.y = Math.sin(t * 0.8) * 0.1;
 		book.rotation.z = Math.sin(t * 0.5) * 0.03;
 		// Now and then a page is turned.
 		const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
-		reader.reach(1, -0.6 - turn * 0.2, -0.95 - turn * 0.35, -0.1 - turn * 0.3);
-		scholar.reach(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.15);
-		scholar.reach(0, -0.7, -1.7, 0.2);
-		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.3, 0);
+		reader.grab(1, 0.24 - turn * 0.34, 0.05 + turn * 0.14, 0.5 - turn * 0.06);
+		scholar.work(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.08);
+		scholar.work(0, -0.7, -1.7, 0.2);
+		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.17, 0);
 
 		const write = t % 6 < 4.2;
-		student.reach(0, -0.85, -0.6, -0.2);
-		student.reach(
+		student.work(0, -0.85, -0.6, -0.2);
+		student.work(
 			1,
-			-0.9 + (write ? Math.sin(t * 9) * 0.05 : -0.1),
+			-0.9 + (write ? Math.sin(t * 9) * 0.028 : -0.06),
 			-0.6,
-			write ? Math.sin(t * 4) * 0.1 : 0
+			write ? Math.sin(t * 4) * 0.055 : 0
 		);
 		student.body.rotation.x = 0.14;
-		student.head.rotation.x = write ? 0.35 : -0.2;
+		student.look(0, 0, write ? -0.3 : 0.6);
+		student.head.rotation.x = write ? 0.27 : -0.03;
 		// Asleep on the table
-		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
+		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.014;
 		sleeper.head.rotation.set(0.35, 0, 0.5);
-		sleeper.look(0.2 + Math.sin(t * 1.2) * 0.12, 1);
-		sleeper.reach(0, -1.5, -0.3, 0.2);
-		sleeper.reach(1, -1.5, -0.6, -0.2);
+		sleeper.look(0.08 + Math.sin(t * 1.2) * 0.08, 1, -0.9);
+		sleeper.work(0, -1.5, -0.3, 0.2);
+		sleeper.work(1, -1.5, -0.6, -0.2);
 
 		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
-		climber.reach(1, -1.5 - stretch * 1.1, -0.35);
-		climber.reach(0, -1.5, -0.5);
+		climber.work(1, -1.75 - stretch * 0.6, -0.35);
+		climber.work(0, -1.5, -0.5);
 		climber.hips[1].rotation.x = -0.7;
 		climber.knees[1].rotation.x = 0.9;
 		climber.head.rotation.x = -0.25;
 
 		const typing = t % 9 < 6.5;
 		const k = typing ? 1 : 0;
-		typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
-		typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
-		typist.look(typing ? 0.15 : 0.8);
+		typist.work(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.12, -0.5);
+		typist.work(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.12, -0.5);
+		// Listens up when it stops to think
+		typist.look(0, 0, typing ? -0.3 : 0.7);
 		typist.head.rotation.set(
-			typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
-			typing ? 0 : Math.sin(t * 2.2) * 0.5,
+			typing ? 0.16 + Math.sin(t * 6) * 0.022 : -0.01,
+			typing ? 0 : Math.sin(t * 2.2) * 0.28,
 			0
 		);
 
-		small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
+		small.head.rotation.y = Math.sin(t * 0.9) * 0.22;
 		smallBook.rotation.z = Math.sin(t) * 0.05;
 		// Reads aloud
-		teller.look(0.35 + Math.sin(t * 7) * Math.sin(t * 2.3) * 0.35);
-		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
-		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
+		teller.look(Math.max(0, Math.sin(t * 7) * Math.sin(t * 2.3)) * 0.7, 0, 0.3);
+		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.14, 0);
+		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.055, 0.5, Math.PI + Math.sin(t * 0.9) * 0.044);
 	};
 }
 
@@ -672,7 +672,7 @@ function outdoors(crew: Troop) {
 	const think = stroll({
 		who: thinker,
 		round,
-		lap: 38,
+		lap: 66,
 		start: 0.3,
 		arms: () => void (novel.rotation.z = 0)
 	});
@@ -692,9 +692,9 @@ function outdoors(crew: Troop) {
 
 	return (t: number, lit: number) => {
 		think(t);
-		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
-		gardener.reach(1, -0.9, -0.4);
-		gardener.reach(0, 0.35, -1.5);
+		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;
+		gardener.work(1, -0.9, -0.4);
+		gardener.reach(0, 0.35, -1.9);
 		gardener.head.rotation.x = 0.25;
 		glints.forEach((g, i) => {
 			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);

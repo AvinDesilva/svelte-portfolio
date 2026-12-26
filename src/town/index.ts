@@ -198,9 +198,9 @@ function paddler(crew: Troop) {
 			canoe.position.y -= (1 - up) * 26;
 			canoe.scale.multiplyScalar(Math.max(0.0001, size));
 			const pull = Math.sin(t * 2.2);
-			who.body.rotation.x = 0.12 + pull * 0.14;
-			who.reach(1, -0.9 + pull * 0.5, -0.5, 0.5);
-			who.reach(0, -1.1 + pull * 0.4, -0.5, 0.3);
+			who.body.rotation.x = 0.12 + pull * 0.08;
+			who.work(1, -0.9 + pull * 0.28, -0.5, 0.5);
+			who.work(0, -1.1 + pull * 0.22, -0.5, 0.3);
 		}
 	};
 }

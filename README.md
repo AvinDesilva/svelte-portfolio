@@ -65,7 +65,8 @@ Signs, clicks, camera, lamp, shadows, fireflies and the rise from the clouds fol
 
 A monkey is `new Monkey(crew, { fur: '#8c5230', top: ink.red })` in the `furnish` part of its island, moved in the
 function that part returns. `stroll` in `walkers.ts` sends it around a round.
-`look` opens and shuts its mouth and eyes. Blinking happens by itself.
+`look` opens and shuts its mouth and eyes, and pricks up or lowers its ears. Blinking, twitching and bouncing ears happen by
+themselves. `grab` puts a hand on something it holds. `work` takes angles for arms at a bench.
 
 For another kind of animal, make a `Creature`, add joints with `joint` and hang shapes on them with `hang`, as
 `pelican.ts` does. Only joints can move. An animal that flies between islands belongs with the `roamers` in

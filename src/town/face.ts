@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Vector3 } from 'three';
 
 type Three = [number, number, number];
 
@@ -17,14 +17,10 @@ const lumps: [Three, Three][] = [
 		[0.115, 0.31, 0.15],
 		[0.16, 0.18, 0.13]
 	],
-	// Cheeks, muzzle and chin
+	// Cheeks and chin
 	[
 		[0, 0.17, 0.12],
 		[0.27, 0.16, 0.17]
-	],
-	[
-		[0, 0.178, 0.285],
-		[0.21, 0.052, 0.085]
 	],
 	[
 		[0, 0.06, 0.17],
@@ -110,5 +106,57 @@ export function faceShape() {
 	g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
 	g.setAttribute('normal', new BufferAttribute(new Float32Array(norm), 3));
 	g.setIndex(index);
+	return g;
+}
+
+/** Where the mouth hangs from, and how far it leans back to lie along the chin. */
+export const MOUTH = (() => {
+	const top = onFace(0, 0.15).at;
+	const low = onFace(0, 0.03).at;
+	return { at: top, tilt: Math.atan2(top[2] - low[2], top[1] - low[1]) };
+})();
+const WIDE = 0.145;
+const HIGH = 0.115;
+
+/**
+ * An open smile that bends around the face, seen from `MOUTH`, the tongue in it, or the line that is left
+ * when it is shut. It is even from top to
+ * bottom, so it can be squeezed shut without sinking into the skin.
+ */
+export function mouthShape(part: 'mouth' | 'tongue' | 'smile' = 'mouth') {
+	const tongue = part === 'tongue';
+	const turn = new Euler(MOUTH.tilt, 0, 0);
+	const way = new Vector3(0, 0, 1).applyEuler(turn);
+	const skin = (x: number, y: number) =>
+		leave(new Vector3(x, y, -0.2).applyEuler(turn).add(new Vector3(...MOUTH.at)), way)
+			.sub(new Vector3(...MOUTH.at))
+			.dot(way);
+	const across = 16;
+	const out = tongue ? 0.008 : part === 'smile' ? 0.005 : 0.004;
+	const wide = tongue ? WIDE * 0.62 : WIDE;
+	const pos: number[] = [];
+	const index: number[] = [];
+	for (let i = 0; i <= across; i++) {
+		// Closer together towards the corners, where the outline turns
+		const x = -Math.cos((i / across) * Math.PI) * wide;
+		const corners = 0.035 * (x / WIDE) ** 2;
+		const round = Math.sqrt(Math.max(0, 1 - (x / WIDE) ** 2));
+		const low = corners - (part === 'smile' ? 0.004 + 0.008 * round : HIGH * round);
+		const top = tongue ? low + 0.045 * Math.sqrt(Math.max(0, 1 - (x / wide) ** 2)) : corners;
+		const z = Math.max(
+			...(part === 'smile' ? [corners] : [0, -0.25, -0.5, -0.75, -1].map((k) => HIGH * k)).map(
+				(y) => skin(x, y)
+			)
+		);
+		pos.push(x, top, z + out, x, low, z + out);
+		if (i) {
+			const j = i * 2;
+			index.push(j - 2, j - 1, j, j, j - 1, j + 1);
+		}
+	}
+	const g = new BufferGeometry();
+	g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+	g.setIndex(index);
+	g.computeVertexNormals();
 	return g;
 }
