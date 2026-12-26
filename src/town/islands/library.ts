@@ -1,4 +1,5 @@
-import { FLOOR, HALF_D, HALF_W, platform, type Room } from './platform';
+import { CatmullRomCurve3, Vector3 } from 'three';
+import type { Troop } from '../crowd';
 import {
 	bench,
 	crate,
@@ -10,11 +11,194 @@ import {
 	slab,
 	stand,
 	tools
-} from './furniture';
-import { ink, seeded } from './kit';
-import { LIBRARY, perch } from './land';
-import type { Crowd } from './people';
-import { potted, vine } from './plants';
+} from '../furniture';
+import { ink, seeded, type Batch } from '../kit';
+import { jungle, lawn, ribbon, rock, room, sand } from '../land';
+import { loop, places } from '../map';
+import { Monkey } from '../monkey';
+import { banana, bush, fern, greatTree, mushrooms, potted, vine } from '../plants';
+import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { Track, stroll } from '../walkers';
+import type { Island } from '.';
+
+const at = places.library;
+
+/** The big tree, and the end of the bough that a monkey hangs from to read. */
+const readingTree = { x: -4.6, z: -6.5 };
+const perch = new Vector3(-6.6, 3.85, -4.6);
+
+/** The dock behind the room: where it leaves the grass, and where it ends. */
+const dock = { x: -1.2, from: -6.4, to: -11, wide: 2 };
+/** Where the pelican lands. */
+export const landing = new Vector3(dock.x + 0.4, 0.2, dock.to + 0.25).add(at);
+
+/** The round of the monkey who reads while it walks. */
+const round = loop([
+	[3.3, 0.1],
+	[5, -0.5],
+	[5.65, 0.6],
+	[5.7, 3.4],
+	[4.4, 5],
+	[1, 5.1],
+	[-2.2, 5.1],
+	[-3, 4],
+	[-2.6, 1.9],
+	[-1.4, 1.3],
+	[0.6, 1.4],
+	[1.9, 0.95]
+]);
+
+/** The stream on the library's island. It ends at the cliff and falls into the clouds. */
+const river = new CatmullRomCurve3(
+	[
+		[4.1, -6.7],
+		[5.9, -5.9],
+		[6.8, -4.3],
+		[6.9, -2],
+		[7.1, 0],
+		[6.9, 2.2],
+		[6.9, 4],
+		[6.1, 5.6],
+		[5.7, 6.8]
+	].map(([x, z]) => new Vector3(x, 0, z))
+);
+const riverEnd = river.points[river.points.length - 1];
+
+/** A wooden dock that reaches out over the cliff, held up by beams, with crates of books on it. */
+function pier(b: Batch, glow: Batch, rand: () => number) {
+	const { x, from, to, wide } = dock;
+	const top = 0.2;
+	const n = Math.round((from - to) / 0.3);
+	for (let i = 0; i < n; i++)
+		b.box(
+			wide + rand() * 0.16,
+			0.08,
+			0.26,
+			[ink.woodLight, ink.woodTop, '#d79a5e', ink.wood][Math.floor(rand() * 4)],
+			x + (rand() - 0.5) * 0.06,
+			top - 0.08,
+			from - (i + 0.5) * 0.3,
+			[0, (rand() - 0.5) * 0.05, 0]
+		);
+	b.box(wide - 0.3, 0.1, 0.5, ink.stone, x, 0, from + 0.3);
+	for (const s of [-1, 1]) {
+		const side = x + s * (wide / 2 - 0.15);
+		b.box(0.14, 0.14, from - to, ink.woodDark, side, top - 0.22, (from + to) / 2);
+		for (const z of [to + 0.25, to + 1.9]) {
+			b.rod([side, top - 0.12, z], [side, -2.8, -7.2], 0.08, ink.wood, 6);
+			b.cyl(0.09, 0.1, 0.95, ink.bark, side, top - 0.3, z, 8);
+			b.cyl(0.115, 0.115, 0.1, ink.sandLight, side, top + 0.42, z, 8);
+		}
+		b.rod([side, top + 0.5, to + 0.25], [side, top + 0.38, to + 1.08], 0.03, ink.sandLight);
+		b.rod([side, top + 0.38, to + 1.08], [side, top + 0.5, to + 1.9], 0.03, ink.sandLight);
+		// Lanterns at the end show the pelican the way.
+		b.cyl(0.03, 0.17, 0.12, ink.bamboo, side, top + 1.0, to + 0.25, 8);
+		glow.cyl(0.11, 0.09, 0.26, '#ffd27a', side, top + 0.74, to + 0.25, 8);
+	}
+	const covers = [ink.red, '#27597c', ink.gold, '#3f8a5c', ink.orange, '#7d4a6b'];
+	const pile = (px: number, y: number, pz: number, count: number) => {
+		for (let i = 0; i < count; i++) {
+			const turn = rand() * 0.8 - 0.4;
+			b.box(0.36, 0.075, 0.27, covers[Math.floor(rand() * 6)], px, y + i * 0.08, pz, [0, turn, 0]);
+			b.box(0.34, 0.05, 0.275, ink.paper, px + 0.012, y + 0.012 + i * 0.08, pz, [0, turn, 0]);
+		}
+	};
+	const crateOfBooks = (px: number, pz: number) => {
+		b.box(0.62, 0.42, 0.5, ink.woodTop, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top, pz);
+		b.box(0.66, 0.06, 0.54, ink.woodDark, px, top + 0.36, pz);
+		for (let i = 0; i < 5; i++)
+			b.box(0.09, 0.2, 0.36, covers[(i * 5 + 1) % 6], px - 0.22 + i * 0.11, top + 0.36, pz);
+	};
+	crateOfBooks(x + 0.6, from - 0.9);
+	pile(x + 0.62, top, from - 1.65, 5);
+	pile(x - 0.66, top, from - 0.75, 7);
+}
+
+/** Everything on this island except the platform. */
+function landscape(b: Batch, glow: Batch, fall: Batch) {
+	const rand = seeded(8);
+	rock(b, 21, riverEnd);
+	const grass = lawn(b, 15);
+	sand(b, at, [round], rand);
+	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
+
+	pier(b, glow, seeded(51));
+	const low = seeded(33);
+	fern(b, 1.3, -6.6, 1, low);
+	bush(b, 2.3, -6.9, 0.7, low);
+	fern(b, 3.1, -6.3, 0.9, low);
+	mushrooms(glow, b, 2.0, -6.1);
+	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
+	for (const [more, y, color] of [
+		[0.4, 0.026, ink.earth],
+		[0.12, 0.032, ink.foam],
+		[0, 0.038, ink.river]
+	] as const)
+		b.add(
+			ribbon(river, (t) => wide(t) + more, y),
+			color
+		);
+	// The waterfall thins out as it drops into the clouds
+	const { x, z } = riverEnd;
+	const out = z + 1;
+	const long = 9;
+	const half = wide(1) / 2;
+	fall.box(half * 2, 0.06, 1, '#17b2d6', x, -0.01, z + 0.48);
+	for (let i = 0; i < 6; i++) {
+		const y = -(i / 6) * long + 0.05;
+		const thin = (k: number) => half * (1 - (k / 6) * 0.45);
+		fall.quad(
+			[x - thin(i + 1), y - long / 6, out],
+			[x + thin(i + 1), y - long / 6, out],
+			[x + thin(i), y, out],
+			[x - thin(i), y, out],
+			['#17b2d6', '#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b'][i],
+			['#17a6cb', '#1797bd', '#1787ad', '#17769c', '#17668b', '#17557a'][i]
+		);
+	}
+	for (let i = 0; i < 12; i++)
+		fall.box(
+			0.045,
+			0.7 + rand() * 1.3,
+			0.02,
+			i < 7 ? ink.white : '#7fd8ea',
+			x + (rand() - 0.5) * half * 1.3,
+			-1.6 - rand() * long * 0.62,
+			out + 0.02
+		);
+
+	// The banana garden, from sprout to plant
+	for (let i = 0; i < 4; i++) {
+		const bx = -1.3 + i * 1.6;
+		b.box(1.4, 0.12, 1.25, ink.woodDark, bx, 0, 6.45);
+		b.box(1.28, 0.13, 1.13, ink.earth, bx, 0, 6.45);
+		for (let k = 0; k < 4; k++)
+			banana(
+				b,
+				bx - 0.32 + (k % 2) * 0.64,
+				6.15 + Math.floor(k / 2) * 0.6,
+				0.26 + i * 0.1,
+				rand,
+				0.1
+			);
+	}
+	jungle(b, glow, grass, {
+		at,
+		own: [round],
+		taken: [
+			room,
+			[-4.6, -6.4, 1.7, 1.7],
+			// Only low plants beside the dock, so the pelican stays in view
+			[2.3, -6.5, 1.8, 1.4],
+			[dock.x, -7, 1.7, 2],
+			[1.1, 6.4, 3.4, 1.1],
+			[-3, 6.4, 0.7, 0.7]
+		],
+		water: river.getPoints(40),
+		low: (x) => x < -4
+	});
+}
 
 const covers = [
 	'#b8434a',
@@ -29,7 +213,8 @@ const covers = [
 	'#4a6fa0'
 ];
 
-export function library(room: Room, crowd: Crowd) {
+/** What stands in the library, and what its monkeys do there. */
+function furnish(room: Room, crew: Troop) {
 	const { b, glow } = room;
 	platform(room, {
 		floor: ['#9c6540', '#8d5836', '#a87049', '#94603c'],
@@ -374,13 +559,12 @@ export function library(room: Room, crowd: Crowd) {
 	garland(b, glow, [-px, 3.35, -pz], [px, 3.25, -pz], 0.4, 17);
 	garland(b, glow, [-px, 3.35, -pz], [-px, 3.25, pz], 0.4, 15);
 
-	const { x: X, z: Z } = LIBRARY;
 	const y = FLOOR;
-	const reader = crowd.monkey({ fur: '#4a3226', top: '#e2d3ae', glasses: true });
-	reader.place(X + rx, y, Z + rz + 0.05).sit(0.46);
+	const reader = new Monkey(crew, { fur: '#4a3226', top: '#e2d3ae', glasses: true });
+	reader.place(rx, y, rz + 0.05).sit(0.46);
 	const book = reader.book('#b8434a');
-	const student = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
-	student.place(X - 0.45, y, Z - 1.27).sit(0.42);
+	const student = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
+	student.place(-0.45, y, -1.27).sit(0.42);
 	student.hang(
 		'box',
 		student.hands[1],
@@ -389,83 +573,152 @@ export function library(room: Room, crowd: Crowd) {
 		[0, 0.03, 0.04],
 		[0.5, 0, 0]
 	);
-	const scholar = crowd.monkey({
+	const scholar = new Monkey(crew, {
 		fur: '#c9c2b4',
 		face: '#f09a78',
 		top: '#3b8f96',
 		glasses: true,
 		mane: '#f1ece0'
 	});
-	scholar.place(X + 1.25, y, Z + 0.47, Math.PI).sit(0.42);
-	const sleeper = crowd.monkey({ fur: '#6b4630', bib: ink.navy, top: ink.gold });
-	sleeper.place(X - 0.7, y, Z + 0.5, Math.PI).sit(0.42);
-	const climber = crowd.monkey({ fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
-	climber.place(X - 0.9, y + 0.7, Z - 2.6, Math.PI);
+	scholar.place(1.25, y, 0.47, Math.PI).sit(0.42);
+	const sleeper = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.gold });
+	sleeper.place(-0.7, y, 0.5, Math.PI).sit(0.42);
+	const climber = new Monkey(crew, { fur: '#7a4a2c', top: ink.leafLight, cap: ink.red });
+	climber.place(-0.9, y + 0.7, -2.6, Math.PI);
 	climber.hang('box', climber.hands[1], ink.orange, [0.08, 0.3, 0.22], [0, -0.08, 0]);
-	const typist = crowd.monkey({ fur: '#3f3a3a', face: '#eba578' });
-	typist.place(X + mx - 0.15, y, Z + mz - 0.73).sit(0.42);
-	const small = crowd.monkey({ fur: '#a2673a', top: ink.red });
-	small.root.scale.setScalar(0.85);
-	small.place(X + 2.4, y + 0.12, Z + 2.05, 0.9).squat();
+	const typist = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578' });
+	typist.place(mx - 0.15, y, mz - 0.73).sit(0.42);
+	const small = new Monkey(crew, { fur: '#a2673a', top: ink.red });
+	small.size = 0.85;
+	small.place(2.4, y + 0.12, 2.05, 0.9).squat();
 	const smallBook = small.book(ink.gold);
-	const teller = crowd.monkey({ fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
-	teller.place(X + 3.3, y + 0.1, Z + 2.1, -0.9).squat();
+	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
+	teller.place(3.3, y + 0.1, 2.1, -0.9).squat();
 	teller.book('#27597c');
 	// One reads upside down, hanging from the big tree
-	const hanger = crowd.monkey({ fur: '#8c5230', mane: ink.orange });
-	hanger.place(X + perch.x, perch.y, Z + perch.z);
+	const hanger = new Monkey(crew, { fur: '#8c5230', mane: ink.orange });
+	hanger.place(perch.x, perch.y, perch.z);
 	hanger.root.rotation.z = Math.PI;
 	hanger.body.position.y = 0.42;
 	hanger.book('#3f8a5c');
 
-	return {
-		animate(t: number) {
-			reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
-			book.rotation.z = Math.sin(t * 0.5) * 0.03;
-			// Now and then a page is turned.
-			const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
-			reader.reach(1, -0.6 - turn * 0.2, -0.95 - turn * 0.35, -0.1 - turn * 0.3);
-			scholar.reach(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.15);
-			scholar.reach(0, -0.7, -1.7, 0.2);
-			scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.3, 0);
+	return (t: number) => {
+		reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
+		book.rotation.z = Math.sin(t * 0.5) * 0.03;
+		// Now and then a page is turned.
+		const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
+		reader.reach(1, -0.6 - turn * 0.2, -0.95 - turn * 0.35, -0.1 - turn * 0.3);
+		scholar.reach(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.15);
+		scholar.reach(0, -0.7, -1.7, 0.2);
+		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.3, 0);
 
-			const write = t % 6 < 4.2;
-			student.reach(0, -0.85, -0.6, -0.2);
-			student.reach(
-				1,
-				-0.9 + (write ? Math.sin(t * 9) * 0.05 : -0.1),
-				-0.6,
-				write ? Math.sin(t * 4) * 0.1 : 0
-			);
-			student.body.rotation.x = 0.14;
-			student.head.rotation.x = write ? 0.35 : -0.2;
-			// Asleep on the table
-			sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
-			sleeper.head.rotation.set(0.35, 0, 0.5);
-			sleeper.reach(0, -1.5, -0.3, 0.2);
-			sleeper.reach(1, -1.5, -0.6, -0.2);
+		const write = t % 6 < 4.2;
+		student.reach(0, -0.85, -0.6, -0.2);
+		student.reach(
+			1,
+			-0.9 + (write ? Math.sin(t * 9) * 0.05 : -0.1),
+			-0.6,
+			write ? Math.sin(t * 4) * 0.1 : 0
+		);
+		student.body.rotation.x = 0.14;
+		student.head.rotation.x = write ? 0.35 : -0.2;
+		// Asleep on the table
+		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
+		sleeper.head.rotation.set(0.35, 0, 0.5);
+		sleeper.reach(0, -1.5, -0.3, 0.2);
+		sleeper.reach(1, -1.5, -0.6, -0.2);
 
-			const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
-			climber.reach(1, -1.5 - stretch * 1.1, -0.35);
-			climber.reach(0, -1.5, -0.5);
-			climber.hips[1].rotation.x = -0.7;
-			climber.knees[1].rotation.x = 0.9;
-			climber.head.rotation.x = -0.25;
+		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
+		climber.reach(1, -1.5 - stretch * 1.1, -0.35);
+		climber.reach(0, -1.5, -0.5);
+		climber.hips[1].rotation.x = -0.7;
+		climber.knees[1].rotation.x = 0.9;
+		climber.head.rotation.x = -0.25;
 
-			const typing = t % 9 < 6.5;
-			const k = typing ? 1 : 0;
-			typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
-			typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
-			typist.head.rotation.set(
-				typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
-				typing ? 0 : Math.sin(t * 2.2) * 0.5,
-				0
-			);
+		const typing = t % 9 < 6.5;
+		const k = typing ? 1 : 0;
+		typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
+		typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
+		typist.head.rotation.set(
+			typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
+			typing ? 0 : Math.sin(t * 2.2) * 0.5,
+			0
+		);
 
-			small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
-			smallBook.rotation.z = Math.sin(t) * 0.05;
-			teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
-			hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
-		}
+		small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
+		smallBook.rotation.z = Math.sin(t) * 0.05;
+		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
+		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
 	};
 }
+
+/** The monkeys around the platform, and the light that runs down the river. */
+function outdoors(crew: Troop) {
+	const thinker = new Monkey(crew, {
+		fur: '#c9c2b4',
+		face: '#f09a78',
+		top: '#7d4a6b',
+		glasses: true
+	});
+	const novel = thinker.book('#e08a35');
+	const think = stroll({
+		who: thinker,
+		round,
+		lap: 38,
+		start: 0.3,
+		arms: () => void (novel.rotation.z = 0)
+	});
+	const gardener = new Monkey(crew, {
+		fur: '#5e3d2a',
+		bib: '#3b8f96',
+		top: ink.red,
+		cap: ink.bamboo,
+		hard: true
+	});
+	gardener.place(-2.5, 0, 6.4, 1.4);
+	gardener.hang('box', gardener.hands[1], ink.steelLight, [0.2, 0.22, 0.32], [0, -0.1, 0.1]);
+	const glints = Array.from({ length: 30 }, () =>
+		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
+	);
+	const flow = new Track(river);
+
+	return (t: number, lit: number) => {
+		think(t);
+		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
+		gardener.reach(1, -0.9, -0.4);
+		gardener.reach(0, -0.2, -0.3);
+		gardener.head.rotation.x = 0.25;
+		glints.forEach((g, i) => {
+			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);
+			g.position.x += Math.sin(i * 2.4) * 0.3;
+			g.position.y = 0.046;
+			g.scale.setScalar(lit);
+		});
+	};
+}
+
+export const library: Island = {
+	id: 'library',
+	name: 'Library',
+	paint: '#0d6b52',
+	at,
+	signs: [
+		[0.6, 8.1, 0],
+		[9.4, 0, Math.PI / 2],
+		[-9.25, -4.2, -Math.PI / 2 - 0.28],
+		// Beside the dock
+		[3.3, -8.1, Math.PI]
+	],
+	pools: [
+		[4.9, 3.9, 4],
+		[-4.9, 3.9, 4],
+		[0.3, -0.4, 6.5],
+		[4.4, -2.9, 2.6]
+	],
+	benches: {},
+	land: ({ land, glow, water }) => landscape(land, glow, water),
+	furnish({ room, glow }, crew) {
+		const acts = [furnish({ b: room, glow }, crew), outdoors(crew)];
+		return (t, lit) => acts.forEach((act) => act(t, lit));
+	}
+};

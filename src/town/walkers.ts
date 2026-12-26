@@ -1,9 +1,33 @@
-import type { CatmullRomCurve3 } from 'three';
+import { Vector3, type CatmullRomCurve3 } from 'three';
+import type { Troop } from './crowd';
 import { ink } from './kit';
-import { ground, loads, rounds } from './land';
-import type { Crowd, Monkey } from './people';
+import { floorAt, ground, loads, rounds } from './map';
+import { Monkey } from './monkey';
 
-interface Walker {
+/** Even steps along a curve, worked out once. Finding a place on it then costs the same however long it is. */
+export class Track {
+	private spots: Vector3[];
+	constructor(curve: CatmullRomCurve3) {
+		this.spots = curve.getSpacedPoints(Math.ceil(curve.getLength() / 0.12));
+	}
+
+	/** Puts `to` at `u` of the way, from 0 to 1, and returns which way that faces. */
+	at(u: number, to: Vector3) {
+		const k = u * (this.spots.length - 1);
+		const i = Math.min(this.spots.length - 2, Math.floor(k));
+		const [a, b] = [this.spots[i], this.spots[i + 1]];
+		// Turns little by little from one step to the next
+		const c = this.spots[Math.min(this.spots.length - 1, i + 2)];
+		const f = k - i;
+		to.lerpVectors(a, b, f);
+		return Math.atan2(
+			(b.x - a.x) * (1 - f) + (c.x - b.x) * f,
+			(b.z - a.z) * (1 - f) + (c.z - b.z) * f
+		);
+	}
+}
+
+export interface Walker {
 	who: Monkey;
 	round: CatmullRomCurve3;
 	/** Seconds for one round, and how far along it this one starts. */
@@ -14,8 +38,23 @@ interface Walker {
 	arms: (who: Monkey, step: number) => void;
 }
 
-/** The monkeys that wander in and out of both rooms and over the bridges. */
-export function createWalkers(crowd: Crowd) {
+/** Sends a monkey around a round that stays on its own island. */
+export function stroll(w: Walker, height = floorAt) {
+	const track = new Track(w.round);
+	const p = new Vector3();
+	return (t: number) => {
+		const facing = track.at((w.start + t / w.lap) % 1, p);
+		const step = t * 5 + w.start * 20;
+		w.who.place(p.x, height(p.x, p.z), p.z, facing);
+		w.who.stride(step, 0.6);
+		w.who.head.rotation.x = -0.08;
+		w.arms(w.who, step);
+		w.carry?.(t, p.x);
+	};
+}
+
+/** The monkeys that wander in and out of all rooms and over the bridges. */
+export function travellers(crew: Troop) {
 	const both = (who: Monkey) => {
 		who.reach(0, -0.95, -0.5, 0.15);
 		who.reach(1, -0.95, -0.5, -0.15);
@@ -26,11 +65,13 @@ export function createWalkers(crowd: Crowd) {
 	};
 
 	// Carries planks to the library's side and brings an idea back, from one half of the mind to the other.
-	const courier = crowd.monkey({ fur: '#8c5230', top: ink.gold });
-	const idea = courier.hang('ball', courier.body, '#ffe9a0', [0.2, 0.2, 0.2], [0, 0.3, 0.46]);
-	const plank = courier.hang('box', courier.body, ink.woodLight, [1.3, 0.09, 0.2], [0, 0.26, 0.4]);
+	const courier = new Monkey(crew, { fur: '#8c5230', top: ink.gold });
+	const idea = courier.joint(courier.body, 0, 0.3, 0.46);
+	courier.hang('ball', idea, '#ffe9a0', [1, 1, 1]);
+	const plank = courier.joint(courier.body, 0, 0.26, 0.4);
+	courier.hang('box', plank, ink.woodLight, [1.3, 0.09, 0.2]);
 
-	const porter = crowd.monkey({ fur: '#4a3226', top: '#3b8f96', cap: ink.red });
+	const porter = new Monkey(crew, { fur: '#4a3226', top: '#3b8f96', cap: ink.red });
 	for (let i = 0; i < 4; i++)
 		porter.hang(
 			'box',
@@ -41,20 +82,10 @@ export function createWalkers(crowd: Crowd) {
 			[0, i * 0.35 - 0.4, 0]
 		);
 
-	const stroller = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
+	const stroller = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
 
-	const fetcher = crowd.monkey({ fur: '#6b4630', bib: ink.navy, top: ink.paper });
-	fetcher.hang('box', fetcher.hands[1], ink.red, [0.16, 0.2, 0.36], [0, -0.14, 0]);
-	const thinker = crowd.monkey({
-		fur: '#c9c2b4',
-		face: '#f09a78',
-		top: '#7d4a6b',
-		glasses: true
-	});
-	const novel = thinker.book('#e08a35');
-
-	const guard = crowd.monkey({ fur: '#5e3d2a', bib: '#3f8a5c', top: ink.gold, cap: '#3f8a5c' });
-	const baker = crowd.monkey({ fur: '#c07a3a', face: '#ffc79c', top: ink.paper });
+	const guard = new Monkey(crew, { fur: '#5e3d2a', bib: '#3f8a5c', top: ink.gold, cap: '#3f8a5c' });
+	const baker = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: ink.paper });
 	for (let i = 0; i < 4; i++)
 		baker.hang(
 			'banana',
@@ -64,8 +95,8 @@ export function createWalkers(crowd: Crowd) {
 			[i * 0.1 - 0.15, 0.22, 0.42],
 			[1.4, 0, i * 0.4]
 		);
-	const runner = crowd.monkey({ fur: '#3f3a3a', face: '#eba578', top: ink.red });
-	const elder = crowd.monkey({ fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
+	const runner = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.red });
+	const elder = new Monkey(crew, { fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
 	elder.hang('limb', elder.hands[1], ink.woodLight, [0.05, 0.8, 0.05], [0, 0.35, 0.04]);
 
 	const walkers: Walker[] = [
@@ -91,44 +122,17 @@ export function createWalkers(crowd: Crowd) {
 			carry(t, x) {
 				const out = x > 6.5;
 				idea.scale.setScalar(out ? 0.19 + Math.sin(t * 3) * 0.02 : 0.0001);
-				plank.scale.set(out ? 0.0001 : 1.3, 0.09, 0.2);
+				plank.scale.setScalar(out ? 0.0001 : 1);
 			}
 		},
 		{ who: porter, round: rounds.both, lap: 62, start: 0.6, arms: both },
-		{ who: stroller, round: rounds.both, lap: 62, start: 0.9, arms: free },
-		{
-			who: fetcher,
-			round: rounds.workshop,
-			lap: 30,
-			start: 0.35,
-			arms(who, step) {
-				who.reach(0, Math.sin(step) * 0.6, -0.4);
-				who.reach(1, -0.1, -0.1);
-			}
-		},
-		{
-			who: thinker,
-			round: rounds.library,
-			lap: 38,
-			start: 0.3,
-			arms: () => void (novel.rotation.z = 0)
-		}
+		{ who: stroller, round: rounds.both, lap: 62, start: 0.9, arms: free }
 	];
-
+	const acts = walkers.map((w) => stroll(w, ground));
 	return (t: number) => {
-		const spots = walkers.map((w) => {
-			const u = (w.start + t / w.lap) % 1;
-			return { p: w.round.getPointAt(u), dir: w.round.getTangentAt(u) };
-		});
-		spots.forEach(({ p }, i) => loads[i].copy(p));
-		walkers.forEach((w, i) => {
-			const { p, dir } = spots[i];
-			const step = t * 5 + i;
-			w.who.place(p.x, ground(p.x, p.z), p.z, Math.atan2(dir.x, dir.z));
-			w.who.stride(step, 0.6);
-			w.who.head.rotation.x = -0.08;
-			w.arms(w.who, step);
-			w.carry?.(t, p.x);
-		});
+		for (const act of acts) act(t);
+		// The bridges carry them where they are now, so on the next frame everyone stands on the planks as they hang.
+		loads.clear();
+		for (const w of walkers) loads.add(w.who.root.position);
 	};
 }

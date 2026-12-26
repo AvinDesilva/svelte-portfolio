@@ -1,0 +1,244 @@
+import {
+	BoxGeometry,
+	BufferGeometry,
+	CapsuleGeometry,
+	CatmullRomCurve3,
+	Color,
+	CylinderGeometry,
+	DynamicDrawUsage,
+	Euler,
+	Frustum,
+	Group,
+	InstancedMesh,
+	Material,
+	Matrix4,
+	MeshBasicMaterial,
+	Object3D,
+	Quaternion,
+	Sphere,
+	SphereGeometry,
+	TorusGeometry,
+	TubeGeometry,
+	Vector3,
+	type Camera
+} from 'three';
+
+const shapes = {
+	ball: () => new SphereGeometry(1, 13, 9),
+	/** A coarser ball, for small things. */
+	bead: () => new SphereGeometry(1, 8, 6),
+	dome: () => new SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.52),
+	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
+	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
+	box: () => new BoxGeometry(1, 1, 1),
+	disc: () => new CylinderGeometry(1, 1, 1, 12),
+	ring: () => new TorusGeometry(1, 0.2, 5, 14),
+	brow: () => new TorusGeometry(1, 0.22, 4, 6, 2.2).rotateZ(0.47),
+	/** Something small that shines. */
+	spark: () => new BoxGeometry(1, 1, 1),
+	/** The soft round shadow under an animal, far cheaper than a real one on every frame. */
+	shade: () => new CylinderGeometry(0.3, 0.3, 0.004, 14),
+	banana: () => new TorusGeometry(1, 0.3, 5, 7, 2.1),
+	tail: () =>
+		new TubeGeometry(
+			new CatmullRomCurve3(
+				[
+					[0, 0, 0],
+					[0, -0.16, -0.22],
+					[0, -0.08, -0.5],
+					[0, 0.2, -0.62],
+					[0, 0.44, -0.5],
+					[0, 0.44, -0.33],
+					[0, 0.32, -0.34]
+				].map((p) => new Vector3(...p))
+			),
+			16,
+			0.042,
+			5
+		)
+} satisfies Record<string, () => BufferGeometry>;
+
+export type Part = keyof typeof shapes;
+export type Size = [number, number, number];
+
+/** A shape that hangs on a joint and never moves on it, so its place there is worked out only once. */
+interface Hung {
+	on: Object3D;
+	at: Matrix4;
+	color: Color;
+}
+
+/** Writes `a` times `b` into `to`, for matrices that only move, turn and scale. */
+function place(to: Float32Array, i: number, a: number[], b: number[]) {
+	for (let c = 0; c < 4; c++) {
+		const x = b[c * 4];
+		const y = b[c * 4 + 1];
+		const z = b[c * 4 + 2];
+		const o = i * 16 + c * 4;
+		const last = c === 3 ? 1 : 0;
+		to[o] = a[0] * x + a[4] * y + a[8] * z + a[12] * last;
+		to[o + 1] = a[1] * x + a[5] * y + a[9] * z + a[13] * last;
+		to[o + 2] = a[2] * x + a[6] * y + a[10] * z + a[14] * last;
+		to[o + 3] = last;
+	}
+}
+
+/** Animals that belong to one place. While that is off screen they neither move nor get drawn. */
+export class Troop {
+	node = new Group();
+	animals: Creature[] = [];
+	hung: [Part, Hung][] = [];
+	/** Moves this troop to time `t`. `lit` goes from 0 to 1 once everything has risen. */
+	act: (t: number, lit: number) => void = () => {};
+
+	/** `reach` is how far from `at` they get. Without it they are always drawn. */
+	constructor(
+		at = new Vector3(),
+		private reach = Infinity
+	) {
+		this.node.position.copy(at);
+	}
+
+	/** Hangs a shape on a joint, so it moves with it. */
+	hang(part: Part, on: Object3D, color: string, size: Size, at: Size, turn: Size) {
+		const m = new Matrix4().compose(
+			new Vector3(...at),
+			new Quaternion().setFromEuler(new Euler(...turn)),
+			new Vector3(...size)
+		);
+		this.hung.push([part, { on, at: m, color: new Color(color) }]);
+	}
+
+	/** Adds a shape that moves by itself, such as a puff of smoke, and returns the joint it hangs on. */
+	loose(part: Part, color: string, size: Size = [1, 1, 1]) {
+		const o = new Object3D();
+		this.node.add(o);
+		this.hang(part, o, color, size, [0, 0, 0], [0, 0, 0]);
+		return o;
+	}
+
+	seen(view: Frustum) {
+		return (
+			this.reach === Infinity || view.intersectsSphere(new Sphere(this.node.position, this.reach))
+		);
+	}
+}
+
+/** Anything alive: joints that can be turned, with shapes hung on them. */
+export class Creature {
+	root = new Object3D();
+	/** How big it is drawn. */
+	size = 1;
+	/** Called on every frame, for what it always does. */
+	idle?: (t: number, i: number) => void;
+
+	constructor(protected troop: Troop) {
+		troop.node.add(this.root);
+		troop.animals.push(this);
+	}
+
+	/** Adds a joint to another one, that can be moved, turned and scaled. */
+	joint(on: Object3D, x = 0, y = 0, z = 0) {
+		const o = new Object3D();
+		o.position.set(x, y, z);
+		on.add(o);
+		return o;
+	}
+
+	/** Hangs a shape on a joint. To move the shape by itself, give it a joint of its own. */
+	hang(
+		part: Part,
+		on: Object3D,
+		color: string,
+		size: Size,
+		at: Size = [0, 0, 0],
+		turn: Size = [0, 0, 0]
+	) {
+		this.troop.hang(part, on, color, size, at, turn);
+	}
+
+	place(x: number, y: number, z: number, ry = 0) {
+		this.root.position.set(x, y, z);
+		this.root.rotation.y = ry;
+		return this;
+	}
+}
+
+/**
+ * Draws all animals together: one draw for each kind of shape, however many animals there are.
+ * A new animal made of these shapes costs no extra draw.
+ */
+export class Crowd {
+	private scene = new Group();
+	private troops: Troop[] = [];
+	private shown: Troop[] = [];
+	private drawn: { mesh: InstancedMesh; part: Part; list: Hung[] }[] = [];
+	private view = new Frustum();
+	private lens = new Matrix4();
+
+	/** Adds a troop. All troops have to be there before `build`. */
+	add(troop: Troop) {
+		this.troops.push(troop);
+		this.scene.add(troop.node);
+		return troop;
+	}
+
+	build(material: Material) {
+		const out = new Group();
+		const special: Partial<Record<Part, Material>> = {
+			shade: new MeshBasicMaterial({ transparent: true, opacity: 0.32, depthWrite: false }),
+			spark: new MeshBasicMaterial()
+		};
+		for (const part of Object.keys(shapes) as Part[]) {
+			const count = this.troops.reduce((n, t) => n + t.hung.filter(([p]) => p === part).length, 0);
+			if (!count) continue;
+			const mesh = new InstancedMesh(shapes[part](), special[part] ?? material, count);
+			mesh.setColorAt(0, new Color());
+			mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+			mesh.frustumCulled = false;
+			out.add(mesh);
+			this.drawn.push({ mesh, part, list: [] });
+		}
+		return out;
+	}
+
+	/** Lines up the shapes of the troops that are on screen. Needed only when that changes. */
+	private gather(shown: Troop[]) {
+		this.shown = shown;
+		for (const d of this.drawn) {
+			d.list = shown.flatMap((t) => t.hung.filter(([p]) => p === d.part).map(([, h]) => h));
+			d.list.forEach((h, i) => d.mesh.setColorAt(i, h.color));
+			d.mesh.instanceColor!.needsUpdate = true;
+			d.mesh.count = d.list.length;
+			d.mesh.instanceMatrix.clearUpdateRanges();
+			d.mesh.instanceMatrix.addUpdateRange(0, d.list.length * 16);
+		}
+	}
+
+	/** Lets every animal pop up, a little after one another. `pop` gives the size from 0 to 1 for each. */
+	rise(pop: (i: number) => number) {
+		let i = 0;
+		for (const t of this.troops)
+			for (const a of t.animals) a.root.scale.setScalar(a.size * pop(i++));
+	}
+
+	update(t: number, lit: number, camera: Camera) {
+		this.view.setFromProjectionMatrix(
+			this.lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+		);
+		const shown = this.troops.filter((one) => one.seen(this.view));
+		if (shown.length !== this.shown.length || shown.some((one, i) => one !== this.shown[i]))
+			this.gather(shown);
+		for (const one of shown) {
+			one.act(t, lit);
+			one.animals.forEach((a, i) => a.idle?.(t, i));
+			one.node.updateMatrixWorld(true);
+		}
+		for (const { mesh, list } of this.drawn) {
+			const to = mesh.instanceMatrix.array as Float32Array;
+			for (let i = 0; i < list.length; i++)
+				place(to, i, list[i].on.matrixWorld.elements, list[i].at.elements);
+			mesh.instanceMatrix.needsUpdate = true;
+		}
+	}
+}

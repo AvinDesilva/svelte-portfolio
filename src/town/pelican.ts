@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Object3D, Vector3 } from 'three';
+import { Creature, type Troop } from './crowd';
 import { ink } from './kit';
-import { LIBRARY, dockEnd } from './land';
-import type { Crowd } from './people';
+import { Monkey } from './monkey';
 
 /** Seconds from one delivery to the next, and when the bird lands and leaves again. */
 const ROUND = 36;
@@ -14,30 +14,12 @@ const smooth = (t: number) => {
 	return k * k * (3 - 2 * k);
 };
 
-/** A pelican that flies books in to the dock behind the library, and the monkey who takes them. */
-export function createPelican(crowd: Crowd) {
-	const bird = new Object3D();
-	crowd.scene.add(bird);
-	const joint = (on: Object3D, x: number, y: number, z: number) => {
-		const o = new Object3D();
-		o.position.set(x, y, z);
-		on.add(o);
-		return o;
-	};
-	const hang = (
-		part: 'ball' | 'bead' | 'box' | 'limb',
-		on: Object3D,
-		color: string,
-		size: [number, number, number],
-		at: [number, number, number] = [0, 0, 0],
-		turn: [number, number, number] = [0, 0, 0]
-	) => {
-		const o = joint(on, ...at);
-		o.scale.set(...size);
-		o.rotation.set(...turn);
-		crowd.hung.push({ part, node: o, color });
-		return o;
-	};
+/** A pelican that flies books in to `spot`, and the monkey who takes them. */
+export function pelican(crew: Troop, spot: Vector3) {
+	const it = new Creature(crew);
+	const bird = it.root;
+	const joint = it.joint.bind(it);
+	const hang = it.hang.bind(it);
 	const white = '#f6efe0';
 	const beak = '#f2a03a';
 	const body = joint(bird, 0, 0.72, 0);
@@ -92,10 +74,6 @@ export function createPelican(crowd: Crowd) {
 		return leg;
 	});
 
-	const spot = dockEnd
-		.clone()
-		.add(LIBRARY)
-		.add(new Vector3(0.4, 0, -0.65));
 	const path = (points: [number, number, number][]) =>
 		new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z).add(spot)));
 	const arrive = path([
@@ -113,7 +91,7 @@ export function createPelican(crowd: Crowd) {
 		[30, 17, -10]
 	]);
 
-	const keeper = crowd.monkey({ fur: '#a2673a', top: '#3b8f96', cap: ink.navy });
+	const keeper = new Monkey(crew, { fur: '#a2673a', top: '#3b8f96', cap: ink.navy });
 	keeper.place(spot.x - 0.95, spot.y, spot.z + 1.5, 2.6);
 	const held = joint(keeper.body, 0, 0.12, 0.55);
 	books(held);
@@ -121,7 +99,6 @@ export function createPelican(crowd: Crowd) {
 	return (time: number) => {
 		const t = time % ROUND;
 		const landed = t >= LANDS && t < LEAVES;
-		bird.visible = t < AWAY;
 		const at = t < LANDS ? smooth(t / LANDS) ** 0.9 : (t - LEAVES) / (AWAY - LEAVES);
 		const route = t < LANDS ? arrive : depart;
 		const k = landed ? 0 : Math.min(1, Math.max(0, t < LANDS ? at : at ** 1.5));

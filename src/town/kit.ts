@@ -29,22 +29,56 @@ function shape(key: string, make: () => BufferGeometry) {
 	return g;
 }
 
-const v = new Vector3();
 const one = new Vector3(1, 1, 1);
 const unit = new BoxGeometry(1, 1, 1).toNonIndexed();
+
+const tints = new Map<string, Color>();
+/** Reads a colour. Each is worked out only once. */
+function tint(color: string) {
+	let c = tints.get(color);
+	if (!c) tints.set(color, (c = new Color(color)));
+	return c;
+}
+
+const grow = <T extends Float32Array | Int8Array | Uint16Array>(old: T, size: number): T => {
+	const more = new (old.constructor as new (n: number) => T)(size);
+	more.set(old);
+	return more;
+};
+
+// Used again for every shape, because a room has thousands
+const m = new Matrix4();
+const nm = new Matrix3();
+const spot = new Vector3();
+const euler = new Euler();
+const turned = new Quaternion();
 
 /**
  * Collects many small shapes and turns them into one mesh with a colour per corner,
  * so a whole room costs the graphics card a single draw.
  */
 export class Batch {
-	private pos: number[] = [];
-	private norm: number[] = [];
-	private col: number[] = [];
+	private count = 0;
+	private pos = new Float32Array(3 * 16384);
+	// Directions and colours are packed small: a phone has half as much to load and read.
+	private norm = new Int8Array(4 * 16384);
+	private col = new Uint16Array(4 * 16384);
 	private base = new Matrix4();
 
-	constructor(x = 0, y = 0, z = 0) {
-		this.base.makeTranslation(x, y, z);
+	get empty() {
+		return !this.count;
+	}
+	get triangles() {
+		return this.count / 3;
+	}
+
+	private fit(more: number) {
+		const need = this.count + more;
+		if (need * 3 <= this.pos.length) return;
+		const size = Math.max(need, this.count * 2);
+		this.pos = grow(this.pos, size * 3);
+		this.norm = grow(this.norm, size * 4);
+		this.col = grow(this.col, size * 4);
 	}
 
 	/** Runs `make` with everything it adds moved to a spot, turned and scaled, such as one piece of furniture. */
@@ -70,27 +104,55 @@ export class Batch {
 		low?: string
 	) {
 		const g = geo.index ? geo.toNonIndexed() : geo;
-		const m = new Matrix4()
-			.compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(...turn)), size)
-			.premultiply(this.base);
-		const nm = new Matrix3().getNormalMatrix(m);
-		const p = g.attributes.position;
-		const n = g.attributes.normal;
-		const top = new Color(color);
-		const foot = new Color(low ?? color);
-		if (low) g.computeBoundingBox();
-		const from = low ? g.boundingBox!.min.y : 0;
-		const span = low ? g.boundingBox!.max.y - from || 1 : 1;
-		const c = new Color();
-		for (let i = 0; i < p.count; i++) {
-			c.copy(top);
-			if (low) c.lerpColors(foot, top, (p.getY(i) - from) / span);
-			v.fromBufferAttribute(p, i).applyMatrix4(m);
-			this.pos.push(v.x, v.y, v.z);
-			v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
-			this.norm.push(v.x, v.y, v.z);
-			this.col.push(c.r, c.g, c.b);
+		m.compose(spot.set(x, y, z), turned.setFromEuler(euler.set(...turn)), size).premultiply(
+			this.base
+		);
+		const e = m.elements;
+		const n = nm.getNormalMatrix(m).elements;
+		const from = g.attributes.position.array;
+		const facing = g.attributes.normal.array;
+		const corners = g.attributes.position.count;
+		const top = tint(color);
+		const foot = low ? tint(low) : top;
+		if (low && !g.boundingBox) g.computeBoundingBox();
+		const start = low ? g.boundingBox!.min.y : 0;
+		const span = low ? g.boundingBox!.max.y - start || 1 : 1;
+		this.fit(corners);
+		const { pos, norm, col } = this;
+		const flat = [top.r * 65535 + 0.5, top.g * 65535 + 0.5, top.b * 65535 + 0.5];
+		for (let i = 0; i < corners; i++) {
+			const j = i * 3;
+			const p = (this.count + i) * 3;
+			const q = (this.count + i) * 4;
+			const vx = from[j];
+			const vy = from[j + 1];
+			const vz = from[j + 2];
+			pos[p] = e[0] * vx + e[4] * vy + e[8] * vz + e[12];
+			pos[p + 1] = e[1] * vx + e[5] * vy + e[9] * vz + e[13];
+			pos[p + 2] = e[2] * vx + e[6] * vy + e[10] * vz + e[14];
+			if (low) {
+				const k = (vy - start) / span;
+				col[q] = (foot.r + (top.r - foot.r) * k) * 65535 + 0.5;
+				col[q + 1] = (foot.g + (top.g - foot.g) * k) * 65535 + 0.5;
+				col[q + 2] = (foot.b + (top.b - foot.b) * k) * 65535 + 0.5;
+			} else {
+				col[q] = flat[0];
+				col[q + 1] = flat[1];
+				col[q + 2] = flat[2];
+			}
+			col[q + 3] = 65535;
+			const fx = facing[j];
+			const fy = facing[j + 1];
+			const fz = facing[j + 2];
+			const nx = n[0] * fx + n[3] * fy + n[6] * fz;
+			const ny = n[1] * fx + n[4] * fy + n[7] * fz;
+			const nz = n[2] * fx + n[5] * fy + n[8] * fz;
+			const long = 127 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+			norm[q] = Math.round(nx * long);
+			norm[q + 1] = Math.round(ny * long);
+			norm[q + 2] = Math.round(nz * long);
 		}
+		this.count += corners;
 		return this;
 	}
 
@@ -174,26 +236,44 @@ export class Batch {
 		return this.add(g, color, a.x, a.y, a.z, [turn.x, turn.y, turn.z], new Vector3(1, long, 1));
 	}
 
+	/** Moves the faces that pass `test` into a batch of their own. It gets the 9 numbers of the 3 corners, from `i` on. */
+	take(test: (corners: Float32Array, i: number) => boolean) {
+		const out = new Batch();
+		out.fit(this.count);
+		let kept = 0;
+		for (let i = 0; i < this.count; i += 3) {
+			const goes = test(this.pos, i * 3);
+			const to = goes ? out : this;
+			const at = goes ? out.count : kept;
+			for (let k = 0; k < 9; k++) to.pos[at * 3 + k] = this.pos[i * 3 + k];
+			for (let k = 0; k < 12; k++) {
+				to.norm[at * 4 + k] = this.norm[i * 4 + k];
+				to.col[at * 4 + k] = this.col[i * 4 + k];
+			}
+			if (goes) out.count += 3;
+			else kept += 3;
+		}
+		this.count = kept;
+		return out;
+	}
+
+	/** Makes the mesh and empties the batch. */
 	build(material: Material, shadows = true) {
 		const g = new BufferGeometry();
-		g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
-		// Directions and colours are packed small: a phone has half as much to load and read.
-		const count = this.pos.length / 3;
-		const normals = new Int8Array(count * 4);
-		const colors = new Uint16Array(count * 4).fill(65535);
-		for (let i = 0; i < count; i++)
-			for (let k = 0; k < 3; k++) {
-				normals[i * 4 + k] = Math.round(this.norm[i * 3 + k] * 127);
-				colors[i * 4 + k] = Math.round(Math.min(1, this.col[i * 3 + k]) * 65535);
-			}
-		g.setAttribute('normal', new BufferAttribute(normals, 4, true));
-		g.setAttribute('color', new BufferAttribute(colors, 4, true));
-		this.pos = this.norm = this.col = [];
+		g.setAttribute('position', new BufferAttribute(this.pos.slice(0, this.count * 3), 3));
+		g.setAttribute('normal', new BufferAttribute(this.norm.slice(0, this.count * 4), 4, true));
+		g.setAttribute('color', new BufferAttribute(this.col.slice(0, this.count * 4), 4, true));
+		this.count = 0;
+		this.pos = new Float32Array(0);
+		this.norm = new Int8Array(0);
+		this.col = new Uint16Array(0);
 		const mesh = new Mesh(g, material);
 		mesh.castShadow = mesh.receiveShadow = shadows;
 		return mesh;
 	}
 }
+
+export const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n));
 
 /** Random numbers that come out the same on every visit. */
 export function seeded(seed: number) {

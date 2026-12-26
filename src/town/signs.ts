@@ -1,7 +1,7 @@
 import {
 	CanvasTexture,
-	Group,
-	Mesh,
+	InstancedMesh,
+	Matrix4,
 	MeshBasicMaterial,
 	PlaneGeometry,
 	SRGBColorSpace
@@ -17,7 +17,7 @@ const MIDDLE = -1.5;
 export type Hook = [x: number, z: number, turn: number];
 
 /** The name, cut into the wood and painted. `ready` is called when the page's font has loaded. */
-function lettering(name: string, ready: () => void) {
+function painted(name: string, ready: () => void) {
 	const c = document.createElement('canvas');
 	c.width = 1024;
 	c.height = 256;
@@ -48,16 +48,10 @@ function lettering(name: string, ready: () => void) {
 export function hangSigns(
 	b: Batch,
 	glow: Batch,
-	name: string,
-	paint: string,
-	hooks: Hook[],
-	ready: () => void
+	{ name, paint, signs }: { name: string; paint: string; signs: Hook[] }
 ) {
 	const rand = seeded(name.length * 7);
-	const face = new PlaneGeometry(WIDE * 0.9, (WIDE * 0.9) / 4);
-	const words = lettering(name, ready);
-	const group = new Group();
-	for (const [x, z, turn] of hooks) {
+	for (const [x, z, turn] of signs)
 		b.at(x, 0, z, turn, () => {
 			const foot = MIDDLE - TALL / 2;
 			// Three planks on two battens, in a painted frame
@@ -90,12 +84,24 @@ export function hangSigns(
 				b.cyl(0.14, 0.14, 0.04, ink.bamboo, end, foot + TALL - 0.74, 0.05, 8);
 			}
 		});
-		const text = new Mesh(face, words);
-		text.position.set(x + Math.sin(turn) * 0.075, MIDDLE, z + Math.cos(turn) * 0.075);
-		text.rotation.y = turn;
-		group.add(text);
-	}
-	return group;
+}
+
+/** The words on all boards of an island, in one draw. `ready` is called when the page's font has loaded. */
+export function lettering({ name, signs }: { name: string; signs: Hook[] }, ready: () => void) {
+	const mesh = new InstancedMesh(
+		new PlaneGeometry(WIDE * 0.9, (WIDE * 0.9) / 4),
+		painted(name, ready),
+		signs.length
+	);
+	signs.forEach(([x, z, turn], i) =>
+		mesh.setMatrixAt(
+			i,
+			new Matrix4()
+				.makeRotationY(turn)
+				.setPosition(x + Math.sin(turn) * 0.075, MIDDLE, z + Math.cos(turn) * 0.075)
+		)
+	);
+	return mesh;
 }
 
 /** Larger than the boards, so that a finger finds them. */

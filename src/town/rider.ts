@@ -5,7 +5,6 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	MeshLambertMaterial,
-	Object3D,
 	OrthographicCamera,
 	Quaternion,
 	Scene,
@@ -13,7 +12,8 @@ import {
 	Vector3
 } from 'three';
 import { Batch, ink } from './kit';
-import { Crowd } from './people';
+import { Creature, Crowd, Troop } from './crowd';
+import { Monkey } from './monkey';
 
 const pips: [number, number][][] = [
 	[[0, 0]],
@@ -72,7 +72,7 @@ function die(color: string, dot: string) {
 }
 
 /** The macaw that flies in the corner with a monkey, who holds a glass ball with the dice in it. */
-export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMaterial) {
+export function createRider() {
 	const scene = new Scene();
 	const camera = new OrthographicCamera(-1.95, 1.95, 2.1, -1.8, 0.1, 40);
 	camera.position.set(9, 6.5, 9);
@@ -82,24 +82,11 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 	scene.add(new AmbientLight('#cfe6ff', 1.6), sun);
 
 	const crowd = new Crowd();
-	const flock = crowd.scene;
-	const bird = new Object3D();
-	flock.add(bird);
-	const hang = (
-		part: 'ball' | 'box' | 'limb',
-		on: Object3D,
-		color: string,
-		size: number[],
-		at: number[],
-		turn = [0, 0, 0]
-	) => {
-		const o = new Object3D();
-		o.scale.fromArray(size);
-		o.position.fromArray(at);
-		o.rotation.set(turn[0], turn[1], turn[2]);
-		on.add(o);
-		crowd.hung.push({ part, node: o, color });
-	};
+	const crew = crowd.add(new Troop());
+	const flock = crew.node;
+	const macaw = new Creature(crew);
+	const bird = macaw.root;
+	const hang = macaw.hang.bind(macaw);
 	hang('ball', bird, ink.red, [0.27, 0.26, 0.48], [0, 0, 0], [-0.25, 0, 0]);
 	hang('ball', bird, '#ff6a4d', [0.2, 0.18, 0.3], [0, -0.09, 0.16], [-0.25, 0, 0]);
 	hang('ball', bird, ink.red, [0.22, 0.22, 0.23], [0, 0.24, 0.46]);
@@ -117,12 +104,8 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 			[0.14, (i - 2) * -0.08, 0]
 		);
 	const wings = [-1, 1].map((s) => {
-		const inner = new Object3D();
-		inner.position.set(s * 0.18, 0.12, 0.06);
-		const outer = new Object3D();
-		outer.position.x = s * 0.55;
-		bird.add(inner);
-		inner.add(outer);
+		const inner = macaw.joint(bird, s * 0.18, 0.12, 0.06);
+		const outer = macaw.joint(inner, s * 0.55);
 		hang('box', inner, ink.red, [0.58, 0.06, 0.32], [s * 0.27, 0, 0.08]);
 		hang('box', inner, ink.gold, [0.56, 0.045, 0.2], [s * 0.28, -0.005, -0.15]);
 		hang('box', inner, '#2c7de0', [0.54, 0.035, 0.2], [s * 0.29, -0.01, -0.32]);
@@ -142,14 +125,14 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 	for (const s of [-1, 1])
 		hang('limb', bird, ink.gold, [0.065, 0.5, 0.065], [s * 0.2, -0.14, 0.05]);
 
-	const monkey = crowd.monkey({ fur: '#7a4a2c', bib: ink.navy, top: ink.gold });
+	const monkey = new Monkey(crew, { fur: '#7a4a2c', bib: ink.navy, top: ink.gold });
 	monkey.root.position.set(0, -1.32, 0.05);
 	monkey.reach(0, -0.95, -0.65, 0.35);
 	monkey.reach(1, -0.95, -0.65, -0.35);
 
 	const ball = new Group();
 	const dice = [die(ink.paper, ink.dark), die(ink.red, ink.paper)].map((b, i) => {
-		const mesh = b.build(solid, false);
+		const mesh = b.build(new MeshLambertMaterial({ vertexColors: true }), false);
 		mesh.scale.setScalar(i ? 0.33 : 0.38);
 		ball.add(mesh);
 		return {
@@ -178,7 +161,8 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 		new MeshBasicMaterial({ color: '#8df0ff', transparent: true, opacity: 0.1, depthWrite: false })
 	);
 	ball.add(glass, shine, aura);
-	scene.add(ball, crowd.build(plain));
+	scene.add(ball, crowd.build(new MeshLambertMaterial()));
+	crowd.rise(() => 1);
 
 	let toss = 1;
 	return {
@@ -221,7 +205,7 @@ export function createRider(solid: MeshLambertMaterial, plain: MeshLambertMateri
 				monkey.knees[s].rotation.x = 0.6 + Math.sin(t * 2.2 + s * 2.6 + 1) * 0.3;
 			}
 			monkey.head.rotation.set(0.12, Math.sin(t * 0.8) * 0.25, 0);
-			crowd.update(t);
+			crowd.update(t, 1, camera);
 
 			ball.position.set(0, -0.54, 0.74).applyEuler(flock.rotation).add(flock.position);
 			dice.forEach((d, i) => {

@@ -294,8 +294,7 @@ article h3 {
 	pointer-events: none;
 	transition: opacity 0.25s;
 }
-[data-place='workshop'] header,
-[data-place='library'] header {
+.inside header {
 	opacity: 0;
 	visibility: hidden;
 }
@@ -365,9 +364,8 @@ article h3 {
 }
 /* Labels wait until everything has risen. */
 .live:not(.risen) #stage a,
-[data-place='town'] .tag,
-.close-up .tag,
-[data-place='library'] .tag {
+.tag:not(.here),
+.close-up .tag {
 	opacity: 0;
 	visibility: hidden;
 }
@@ -440,8 +438,7 @@ section h2 + p {
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;
 }
-[data-place='workshop'] #dice,
-[data-place='library'] #dice {
+.inside #dice {
 	right: calc(min(27rem, 46vw) + 12px);
 }
 #dice span {
@@ -459,8 +456,7 @@ section h2 + p {
 	text-align: center;
 	pointer-events: none;
 }
-[data-place='workshop'] #mood,
-[data-place='library'] #mood {
+.inside #mood {
 	display: none;
 }
 
@@ -540,8 +536,7 @@ section h2 + p {
 		height: 56px;
 	}
 	.live #dice,
-	[data-place='workshop'] #dice,
-	[data-place='library'] #dice {
+	.inside #dice {
 		--size: 116px;
 		top: max(4px, env(safe-area-inset-top, 0px));
 		right: 2px;

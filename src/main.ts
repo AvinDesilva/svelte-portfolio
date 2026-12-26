@@ -1,7 +1,6 @@
 import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
 import { gallery } from './gallery';
-import type { Place } from './town';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const root = document.documentElement;
@@ -10,11 +9,11 @@ const doors = [...document.querySelectorAll<HTMLAnchorElement>('header nav a')];
 const sections = [...document.querySelectorAll<HTMLElement>('main section')];
 
 /** Reads the address: a room, or one of the projects inside it. */
-function whereTo(): { place: Place; item: HTMLElement | null } {
+function whereTo(): { place: string; item: HTMLElement | null } {
 	const target = location.hash.length > 1 ? document.getElementById(location.hash.slice(1)) : null;
 	const section = target?.closest<HTMLElement>('main section');
 	return {
-		place: (section?.id as Place) ?? 'town',
+		place: section?.id ?? 'town',
 		item: section && target !== section ? target : null
 	};
 }
@@ -31,7 +30,7 @@ async function open() {
 	const { createTown } = await import('./town');
 	root.classList.add('live');
 
-	const town = createTown({
+	const town = await createTown({
 		canvas: $<HTMLCanvasElement>('#town'),
 		stage: $('#stage'),
 		corner: $('#dice'),
@@ -62,7 +61,9 @@ async function open() {
 		a.addEventListener('pointerleave', () => town.hover(null));
 	}
 	for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
-		town.label(tag, town.benches[tag.dataset.bench!].label);
+		town.label(tag, tag.dataset.bench!);
+	const panels = new ResizeObserver(() => town.refit());
+	for (const s of sections) panels.observe(s);
 
 	function rollDice() {
 		const mood = town.roll();
@@ -77,6 +78,13 @@ async function open() {
 	function route() {
 		const { place, item } = whereTo();
 		root.dataset.place = place;
+		root.classList.toggle('inside', place !== 'town');
+		// Only the labels of this island show.
+		for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
+			tag.classList.toggle(
+				'here',
+				!!document.getElementById(tag.dataset.bench!)?.closest(`#${place}`)
+			);
 		root.classList.toggle('close-up', !!item);
 		for (const s of sections) {
 			s.classList.toggle('open', s.id === place);

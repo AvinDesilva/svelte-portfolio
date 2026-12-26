@@ -1,4 +1,3 @@
-import { FLOOR, HALF_D, HALF_W, platform, type Room } from './platform';
 import {
 	barrel,
 	bench,
@@ -15,27 +14,105 @@ import {
 	slab,
 	stand,
 	tools
-} from './furniture';
-import { ink } from './kit';
-import { WORKSHOP } from './land';
-import type { Crowd } from './people';
-import { potted } from './plants';
+} from '../furniture';
+import { Object3D, Vector3 } from 'three';
+import { ink, seeded, type Batch } from '../kit';
+import { jungle, lawn, rock, room, sand } from '../land';
+import { loop, places } from '../map';
+import { Monkey } from '../monkey';
+import type { Troop } from '../crowd';
+import { greatTree, potted } from '../plants';
+import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { stroll } from '../walkers';
+import type { Island } from '.';
 
-type Spot = [number, number, number];
+const at = places.workshop;
 
-/** Each project's bench: where its label floats, and the point the camera centres on for a close look. */
-export const benches: Record<string, { label: Spot; look: Spot }> = {
-	'battle-review': {
-		label: [WORKSHOP.x - 2.2, 2.7, WORKSHOP.z - 1.2],
-		look: [WORKSHOP.x - 1.9, 1.1, WORKSHOP.z - 1.05]
-	},
-	'tup-calculator': {
-		label: [WORKSHOP.x + 2.7, 2.9, WORKSHOP.z - 2],
-		look: [WORKSHOP.x + 2.9, 1.2, WORKSHOP.z - 2]
-	}
-};
+/** The big tree with its deck, and the end of the bough that a monkey swings from. */
+const lookoutTree = { x: 5.2, z: -6.4 };
+const swingFrom = new Vector3(7.2, 4.1, -5.7);
+const deck = new Vector3(5.2, 2.7, -5.45);
 
-export function workshop(room: Room, crowd: Crowd) {
+/** The round of the monkey who fetches things. */
+const round = loop([
+	[0.45, -4.8],
+	[0.45, -3.4],
+	[-0.6, -2.35],
+	[-3.3, -2.25],
+	[-5, -2],
+	[-6, -2.7],
+	[-5.9, -4.5],
+	[-4.4, -4.9],
+	[-1.8, -4.9]
+]);
+
+/** A handcart full of bananas. */
+function cart(b: Batch, x: number, z: number, ry: number) {
+	b.at(x, 0, z, ry, () => {
+		b.box(1.2, 0.09, 2.1, ink.wood, 0, 0.46, 0);
+		for (const s of [-1, 1]) {
+			for (const y of [0.55, 0.75]) b.box(0.06, 0.14, 2.1, ink.woodTop, s * 0.6, y, 0);
+			for (const y of [0.55, 0.75]) b.box(1.2, 0.14, 0.06, ink.woodTop, 0, y, s * 1.05);
+			b.ring(0.42, 0.055, ink.woodDark, s * 0.74, 0.44, 0.1, [0, Math.PI / 2, 0]);
+			for (let i = 0; i < 4; i++)
+				b.box(0.05, 0.78, 0.05, ink.woodTop, s * 0.74, 0.05, 0.1, [(i * Math.PI) / 4, 0, 0]);
+			b.cyl(0.04, 0.04, 1.3, ink.bamboo, s * 0.42, -0.12, 1.65, 6, [1.35, 0, 0]);
+		}
+		const rand = seeded(2);
+		for (let i = 0; i < 26; i++)
+			b.ring(
+				0.19,
+				0.055,
+				i % 5 ? ink.gold : ink.lime,
+				(rand() - 0.5) * 0.85,
+				0.66 + rand() * 0.34,
+				(rand() - 0.5) * 1.6,
+				[rand() * 1.2, rand() * 6, rand() * 2],
+				2.1
+			);
+	});
+}
+
+/** Everything on this island except the platform. */
+function landscape(b: Batch, glow: Batch) {
+	const rand = seeded(6);
+	rock(b, 9);
+	const grass = lawn(b, 4);
+	sand(b, at, [round], rand);
+	greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), rand);
+	cart(b, 3.1, 6.5, 1.75);
+	b.at(-4.4, 0, 6, 0.25, () => {
+		for (let i = 0; i < 6; i++) {
+			const row = i < 3 ? 0 : i < 5 ? 1 : 2;
+			const col = i - [0, 3, 5][row];
+			const y = 0.2 + row * 0.34;
+			const z = col * 0.42 + row * 0.21;
+			b.rod([-1.2, y, z], [1.2, y, z], 0.2, i % 2 ? ink.wood : ink.bark, 9);
+			b.rod([-1.21, y, z], [1.21, y, z], 0.15, ink.woodLight, 9);
+		}
+		// Chopping block
+		b.cyl(0.3, 0.34, 0.42, ink.bark, 2, 0, 0.4, 9);
+		b.cyl(0.26, 0.26, 0.02, ink.woodLight, 2, 0.42, 0.4, 9);
+		b.rod([2, 0.44, 0.4], [2.32, 0.95, 0.4], 0.025, ink.woodTop);
+		b.box(0.2, 0.12, 0.04, ink.steelLight, 1.98, 0.4, 0.4, [0, 0, -0.5]);
+	});
+	jungle(b, glow, grass, {
+		at,
+		own: [round],
+		taken: [
+			room,
+			[5.2, -6.2, 1.7, 1.8],
+			[3.1, 6.5, 2.2, 1.1],
+			[-3.8, 6.3, 2.4, 1],
+			[-0.6, 6.7, 1.7, 1.4],
+			[-2.9, -6.1, 1.2, 1]
+		],
+		low: (x) => x > 4
+	});
+}
+
+/** What stands in the workshop, and what its monkeys do there. */
+function furnish(room: Room, crew: Troop) {
 	const { b, glow } = room;
 	platform(room, {
 		floor: ['#a88a68', '#9a7c5c', '#b39674', '#a08262'],
@@ -351,42 +428,41 @@ export function workshop(room: Room, crowd: Crowd) {
 	glow.box(0.5, 0.36, 0.04, '#ff9a3d', -2.9, 0.22, -5.64);
 	glow.box(0.04, 0.36, 0.42, '#ff9a3d', -2.34, 0.22, -6.1);
 
-	const { x: X, z: Z } = WORKSHOP;
 	const y = FLOOR;
-	const player = crowd.monkey({ fur: '#5e3d2a', bib: ink.navy, top: '#3f9ac0' });
-	player.place(X + ax - 0.5, y, Z + az + 0.98, Math.PI);
-	const judge = crowd.monkey({ fur: '#8c5230', top: '#b8434a', glasses: true });
-	judge.place(X + ax + 1.45, y, Z + az, -Math.PI / 2);
+	const player = new Monkey(crew, { fur: '#5e3d2a', bib: ink.navy, top: '#3f9ac0' });
+	player.place(ax - 0.5, y, az + 0.98, Math.PI);
+	const judge = new Monkey(crew, { fur: '#8c5230', top: '#b8434a', glasses: true });
+	judge.place(ax + 1.45, y, az, -Math.PI / 2);
 	judge.hang('box', judge.hands[1], ink.paper, [0.16, 0.22, 0.02], [0, -0.05, 0.05]);
-	const counter = crowd.monkey({ fur: '#3f3a3a', face: '#eba578', top: ink.leaf });
-	counter.place(X + 2.75, y, Z - 0.88, Math.PI);
-	const coin = counter.hang('disc', counter.hands[1], ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
+	const counter = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.leaf });
+	counter.place(2.75, y, -0.88, Math.PI);
+	counter.hang('disc', counter.hands[1], ink.gold, [0.13, 0.05, 0.13], [0, -0.08, 0]);
 
-	const planer = crowd.monkey({ fur: '#7a4a2c', bib: ink.navy, top: ink.red, cap: ink.navy });
-	planer.place(X - 2.45, y, Z + 1.18, 0);
+	const planer = new Monkey(crew, { fur: '#7a4a2c', bib: ink.navy, top: ink.red, cap: ink.navy });
+	planer.place(-2.45, y, 1.18, 0);
 	planer.hang('box', planer.hands[1], ink.steel, [0.16, 0.08, 0.32], [0, -0.06, 0.04]);
-	const carver = crowd.monkey({ fur: '#4a3226', top: ink.orange, cap: ink.red });
-	carver.place(X - 3.3, y, Z + 3.0, Math.PI);
+	const carver = new Monkey(crew, { fur: '#4a3226', top: ink.orange, cap: ink.red });
+	carver.place(-3.3, y, 3.0, Math.PI);
 	carver.hang('box', carver.hands[1], ink.steelLight, [0.04, 0.05, 0.3], [0, -0.03, 0.16]);
-	const drafter = crowd.monkey({ fur: '#a2673a', top: ink.orange, cap: ink.navy });
-	drafter.place(X - 3.75, y, Z + 0.35, -Math.PI / 2);
+	const drafter = new Monkey(crew, { fur: '#a2673a', top: ink.orange, cap: ink.navy });
+	drafter.place(-3.75, y, 0.35, -Math.PI / 2);
 	drafter.hang('box', drafter.hands[1], ink.gold, [0.025, 0.2, 0.025], [0, -0.05, 0.04]);
 
-	const hammerer = crowd.monkey({
+	const hammerer = new Monkey(crew, {
 		fur: '#c07a3a',
 		face: '#ffc79c',
 		top: ink.steelLight,
 		cap: ink.gold,
 		hard: true
 	});
-	hammerer.place(X + hx + 1.35, y, Z + hz + 0.35, -Math.PI / 2);
+	hammerer.place(hx + 1.35, y, hz + 0.35, -Math.PI / 2);
 	hammerer.hang('box', hammerer.hands[1], ink.woodDark, [0.05, 0.05, 0.46], [0, 0, 0.18]);
 	hammerer.hang('box', hammerer.hands[1], ink.steel, [0.1, 0.24, 0.12], [0, 0, 0.4]);
-	const climber = crowd.monkey({ fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
-	climber.place(X + hx + 0.25, y + 1.46, Z + hz + 0.05, 0).sit(0.42);
+	const climber = new Monkey(crew, { fur: '#4a3226', top: ink.red, cap: ink.gold, hard: true });
+	climber.place(hx + 0.25, y + 1.46, hz + 0.05, 0).sit(0.42);
 	climber.hang('box', climber.hands[1], ink.steelLight, [0.07, 0.26, 0.07], [0, -0.08, 0]);
-	const snacker = crowd.monkey({ fur: '#9a6a3e' });
-	snacker.place(X + 4.4, y + 1.03, Z - 1.2, 0.5).sit(0.2);
+	const snacker = new Monkey(crew, { fur: '#9a6a3e' });
+	snacker.place(4.4, y + 1.03, -1.2, 0.5).sit(0.2);
 	snacker.hang(
 		'banana',
 		snacker.hands[1],
@@ -396,60 +472,137 @@ export function workshop(room: Room, crowd: Crowd) {
 		[0, 1.57, 0]
 	);
 
-	const smoke = [0, 1, 2, 3].map(() => crowd.loose('ball', '#9fd0dc'));
+	const smoke = [0, 1, 2, 3].map(() => crew.loose('ball', '#9fd0dc'));
 
-	return {
-		/** `smoking` is 0 until the fire is lit, then 1. */
-		animate(t: number, smoking = 1) {
-			const think = Math.sin(t * 0.9);
-			player.reach(1, -1.1 + Math.max(0, think) * -0.35, -0.4);
-			player.reach(0, -0.3, -2, 0.25);
-			player.body.rotation.x = 0.14;
-			player.head.rotation.set(0.2, think * 0.25, 0);
-			judge.reach(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.18);
-			judge.reach(0, -0.6, -0.9);
-			judge.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.35, 0);
+	return (t: number, lit: number) => {
+		const think = Math.sin(t * 0.9);
+		player.reach(1, -1.1 + Math.max(0, think) * -0.35, -0.4);
+		player.reach(0, -0.3, -2, 0.25);
+		player.body.rotation.x = 0.14;
+		player.head.rotation.set(0.2, think * 0.25, 0);
+		judge.reach(1, -1.2, -0.6 + Math.sin(t * 1.3) * 0.18);
+		judge.reach(0, -0.6, -0.9);
+		judge.head.rotation.set(0.15, Math.sin(t * 0.7) * 0.35, 0);
 
-			const c = (t * 0.45) % 1;
-			const lift = Math.sin(c * Math.PI);
-			counter.reach(1, -0.8 - lift * 0.9, -0.5 + lift * 0.3);
-			counter.reach(0, -0.9, -0.5);
-			coin.visible = c < 0.7;
-			counter.head.rotation.x = 0.2 - lift * 0.25;
+		const c = (t * 0.45) % 1;
+		const lift = Math.sin(c * Math.PI);
+		counter.reach(1, -0.8 - lift * 0.9, -0.5 + lift * 0.3);
+		counter.reach(0, -0.9, -0.5);
+		counter.head.rotation.x = 0.2 - lift * 0.25;
 
-			const push = Math.sin(t * 2.6);
-			planer.body.rotation.x = 0.3 + push * 0.09;
-			planer.reach(1, -1.15 - push * 0.2, -0.25 + push * 0.2);
-			planer.reach(0, -1.05 - push * 0.2, -0.35 + push * 0.2);
-			planer.head.rotation.x = 0.1;
-			const chip = Math.max(0, Math.sin(t * 5)) * 0.18;
-			carver.body.rotation.x = 0.24;
-			carver.reach(1, -1.1 - chip, -0.5);
-			carver.reach(0, -1.05, -0.45);
-			carver.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.3, 0);
-			drafter.body.rotation.x = 0.16;
-			drafter.reach(1, -1.05 + Math.sin(t * 3) * 0.06, -0.4, Math.sin(t * 1.4) * 0.22);
-			drafter.reach(0, -0.95, -0.4);
-			drafter.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.35;
+		const push = Math.sin(t * 2.6);
+		planer.body.rotation.x = 0.3 + push * 0.09;
+		planer.reach(1, -1.15 - push * 0.2, -0.25 + push * 0.2);
+		planer.reach(0, -1.05 - push * 0.2, -0.35 + push * 0.2);
+		planer.head.rotation.x = 0.1;
+		const chip = Math.max(0, Math.sin(t * 5)) * 0.18;
+		carver.body.rotation.x = 0.24;
+		carver.reach(1, -1.1 - chip, -0.5);
+		carver.reach(0, -1.05, -0.45);
+		carver.head.rotation.set(0.15, Math.sin(t * 0.5) * 0.3, 0);
+		drafter.body.rotation.x = 0.16;
+		drafter.reach(1, -1.05 + Math.sin(t * 3) * 0.06, -0.4, Math.sin(t * 1.4) * 0.22);
+		drafter.reach(0, -0.95, -0.4);
+		drafter.head.rotation.x = 0.18 + Math.max(0, Math.sin(t * 0.6)) * -0.35;
 
-			const beat = (t * 1.5) % 1;
-			const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
-			hammerer.reach(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
-			hammerer.reach(0, -1.15, -0.25);
-			const tap = Math.abs(Math.sin(t * 3.4));
-			climber.reach(1, -0.5 - tap * 0.7, -0.7);
-			climber.reach(0, -0.5, -0.5);
-			climber.head.rotation.x = 0.35;
-			const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
-			snacker.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
-			snacker.reach(0, 0.1, -0.2);
-			snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.3;
+		const beat = (t * 1.5) % 1;
+		const swing = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
+		hammerer.reach(1, -0.85 - swing * 1.25, -0.5 - swing * 0.5);
+		hammerer.reach(0, -1.15, -0.25);
+		const tap = Math.abs(Math.sin(t * 3.4));
+		climber.reach(1, -0.5 - tap * 0.7, -0.7);
+		climber.reach(0, -0.5, -0.5);
+		climber.head.rotation.x = 0.35;
+		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
+		snacker.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		snacker.reach(0, 0.1, -0.2);
+		snacker.knees[0].rotation.x = 1.3 + Math.sin(t * 2) * 0.3;
 
-			smoke.forEach((s, i) => {
-				const k = (t * 0.16 + i / 4) % 1;
-				s.position.set(X - 2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, Z - 6.15);
-				s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 * smoking + 0.001);
-			});
-		}
+		smoke.forEach((s, i) => {
+			const k = (t * 0.16 + i / 4) % 1;
+			s.position.set(-2.9 + Math.sin(k * 5 + i) * 0.25 + k * 0.5, 2.9 + k * 2.4, -6.15);
+			s.scale.setScalar(Math.sin(k * Math.PI) * 0.36 * lit + 0.001);
+		});
 	};
 }
+
+/** The monkeys around the platform. */
+function outdoors(crew: Troop) {
+	const fetcher = new Monkey(crew, { fur: '#6b4630', bib: ink.navy, top: ink.paper });
+	fetcher.hang('box', fetcher.hands[1], ink.red, [0.16, 0.2, 0.36], [0, -0.14, 0]);
+	const fetch = stroll({
+		who: fetcher,
+		round,
+		lap: 30,
+		start: 0.35,
+		arms(who, step) {
+			who.reach(0, Math.sin(step) * 0.6, -0.4);
+			who.reach(1, -0.1, -0.1);
+		}
+	});
+	const outside = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', mane: ink.orange });
+	outside.place(-0.8, 0, 6.5, 0.7).squat();
+	outside.book(ink.navy);
+	// On the deck in the big tree
+	const lookout = new Monkey(crew, { fur: '#4a3226' });
+	lookout.place(deck.x, deck.y, deck.z, 0.7).sit(0.1);
+	lookout.hang(
+		'banana',
+		lookout.hands[1],
+		ink.gold,
+		[0.11, 0.11, 0.11],
+		[0, 0, 0.08],
+		[0, 1.57, 0]
+	);
+	// Swinging on a vine from the tree's longest bough
+	const swing = new Object3D();
+	swing.position.copy(swingFrom);
+	crew.node.add(swing);
+	const swinger = new Monkey(crew, { fur: '#a2673a' });
+	swing.add(swinger.root);
+	swinger.root.position.set(0, -2.35, 0);
+	swinger.hang('limb', swinger.body, ink.leaf, [0.04, 1.9, 0.04], [0.24, 2.6, 0]);
+
+	return (t: number) => {
+		fetch(t);
+		outside.head.rotation.y = Math.sin(t * 0.7) * 0.3;
+		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
+		lookout.reach(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.7;
+		for (const s of [0, 1] as const)
+			lookout.knees[s].rotation.x = 1.3 + Math.sin(t * 2 + s * 3) * 0.25;
+		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
+		swinger.reach(1, -3, -0.1, -0.1);
+		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.6, -0.3, -0.5);
+		swinger.hips[0].rotation.x = Math.sin(t * 1.5 + 0.5) * 0.7;
+		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.5 - 0.3;
+		swinger.knees[0].rotation.x = swinger.knees[1].rotation.x = 0.7;
+	};
+}
+
+export const workshop: Island = {
+	id: 'workshop',
+	name: 'Workshop',
+	paint: ink.woodDark,
+	at,
+	signs: [
+		[0, 8.1, 0],
+		[9.25, -4.2, Math.PI / 2 + 0.28],
+		[-9.4, 0, -Math.PI / 2],
+		[0, -8.1, Math.PI]
+	],
+	pools: [
+		[4.9, 3.9, 4],
+		[-4.9, 3.9, 4],
+		[0.2, -0.6, 7]
+	],
+	benches: {
+		'battle-review': { label: [-2.2, 2.7, -1.2], look: [-1.9, 1.1, -1.05] },
+		'tup-calculator': { label: [2.7, 2.9, -2], look: [2.9, 1.2, -2] }
+	},
+	land: ({ land, glow }) => landscape(land, glow),
+	furnish({ room, glow }, crew) {
+		const acts = [furnish({ b: room, glow }, crew), outdoors(crew)];
+		return (t, lit) => acts.forEach((act) => act(t, lit));
+	}
+};
