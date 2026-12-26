@@ -425,10 +425,10 @@ export class Monkey extends Creature {
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
 	}
 
-	/** Lets the arms trail behind on the ground, as they are too long to hang down. */
+	/** Upper arms down along the body, and the rest trailing behind on the ground, as they are too long to hang. */
 	drag() {
 		for (const s of [0, 1] as const)
-			this.grab(s, s ? 0.36 : -0.36, -0.26, -0.6, [s ? 1 : -1, 0.6, -0.4]);
+			this.grab(s, s ? 0.42 : -0.42, -0.265, -0.47, [s ? 0.35 : -0.35, -0.6, 0.7]);
 	}
 
 	/** Takes away the shadow under the feet, for a monkey that isn't on the ground. */
