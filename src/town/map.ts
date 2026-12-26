@@ -41,19 +41,26 @@ export function raise(by: number) {
 		for (const end of [from, to]) end.y = END + nearest(end.x, end.z).y;
 }
 
-/** How much higher one end is when a bridge is pulled as tight as it gets. */
-const TIGHT = 7;
+/** How much higher one end is when a bridge hangs all the way down from the edge of its cliff. */
+const STEEP = 7;
+/** The part of a bridge that lies on the edge of the upper cliff, and how far it goes down there. */
+const EDGE = { long: 0.12, down: 0.46 };
+/** How deep a steep bridge hangs below a straight line. */
+const BELLY = 2;
 /**
- * Height `t` of the way over a bridge, before anyone steps on it. A level one hangs in a curve. One that climbs stays
- * nearly flat at its upper end until it is past the rocks of the cliff, and hangs through a little further down.
+ * Height `t` of the way over a bridge, before anyone steps on it. A level one hangs between its ends. One that climbs
+ * lies on the edge of the upper cliff, hangs from there, and comes in nearly flat at its lower end.
  */
 function hangs({ from, to, sag }: Bridge, t: number) {
 	const fall = Math.abs(to.y - from.y);
-	const tight = Math.min(1, fall / TIGHT);
+	const steep = Math.min(1, fall / STEEP);
 	/** The way from the upper end. */
 	const u = from.y >= to.y ? t : 1 - t;
-	const loose = 4 * u * (1 - u) * (1 - tight) + 2.2 * u * u * (1 - u) * tight;
-	return Math.max(from.y, to.y) - fall * u ** 1.5 - sag * loose;
+	const v = Math.max(0, (u - EDGE.long) / (1 - EDGE.long));
+	const level = fall * u + sag * 4 * u * (1 - u);
+	const hung =
+		EDGE.down * Math.min(1, u / EDGE.long) + (fall - EDGE.down) * v + BELLY * 4 * v * (1 - v);
+	return Math.max(from.y, to.y) - level * (1 - steep) - hung * steep;
 }
 
 /** The point `t` of the way over a bridge, before anyone steps on it. */

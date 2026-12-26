@@ -78,7 +78,7 @@ function cart(b: Batch, x: number, z: number, ry: number) {
 /** Everything on this island except the platform. */
 function landscape(b: Batch, glow: Batch) {
 	const rand = seeded(6);
-	const grass = lawn(b, 4, rock(b, 9));
+	const grass = lawn(b, 4, rock(b, 9, { at }));
 	sand(b, at, [round], rand);
 	rootedAt(b, grass.ground, lookoutTree.x, lookoutTree.z, 2, seeded(61), () =>
 		greatTree(b, lookoutTree.x, lookoutTree.z, swingFrom.toArray(), rand)
