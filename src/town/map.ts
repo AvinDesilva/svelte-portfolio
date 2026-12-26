@@ -6,6 +6,8 @@ export const places = {
 	workshop: new Vector3(-11.3, 0, 1),
 	library: new Vector3(11.3, 0, -1)
 };
+/** How much of the difference in height each island takes. Together they stay in the middle. */
+const share = { workshop: 0.5, library: -0.5 };
 
 /** The island whose middle is nearest. */
 export function nearest(x: number, z: number) {
@@ -20,12 +22,34 @@ export interface Bridge {
 	to: Vector3;
 	/** How far the middle hangs below the ends. */
 	sag: number;
+	/** The same while both ends are level. A bridge that climbs is pulled tighter, or its top would be too steep. */
+	slack: number;
 }
+const bridge = (from: Vector3, to: Vector3, slack: number): Bridge => ({
+	from,
+	to,
+	sag: slack,
+	slack
+});
+/** Height of the ends of a bridge above the middle of their island. */
+const END = 0.2;
 /** The rope bridges, from one island to another. */
 export const bridges: Bridge[] = [
-	{ from: new Vector3(-3.8, 0.2, 1.4), to: new Vector3(3.8, 0.2, -1), sag: 1.1 },
-	{ from: new Vector3(-4.3, 0.2, 5.9), to: new Vector3(4.3, 0.2, 3.9), sag: 1.25 }
+	bridge(new Vector3(-3.8, END, 1.4), new Vector3(3.8, END, -1), 1.1),
+	bridge(new Vector3(-4.3, END, 5.9), new Vector3(4.3, END, 3.9), 1.25)
 ];
+
+/**
+ * Puts one island higher than the other by this much, and hangs the bridges to match. Everything is built while they
+ * are level, and `stagger` in index.ts moves it along.
+ */
+export function raise(by: number) {
+	for (const id of Object.keys(places) as (keyof typeof places)[]) places[id].y = by * share[id];
+	for (const b of bridges) {
+		for (const end of [b.from, b.to]) end.y = END + nearest(end.x, end.z).y;
+		b.sag = b.slack * (1 - 0.5 * Math.min(1, Math.abs(b.to.y - b.from.y) / 5));
+	}
+}
 
 /** The point `t` of the way over a bridge, before anyone steps on it. */
 export const along = (b: Bridge, t: number) => {
@@ -85,9 +109,12 @@ export function floorAt(x: number, z: number) {
 /** Height of whatever a monkey would stand on here: grass, step, floor or bridge. */
 export function ground(x: number, z: number) {
 	const over = onBridge(x, z);
-	if (over) return over.b.from.y - over.b.sag * 4 * over.t * (1 - over.t) - dip(x, z, over.t);
+	if (over) {
+		const { b, t } = over;
+		return b.from.y + (b.to.y - b.from.y) * t - b.sag * 4 * t * (1 - t) - dip(x, z, t);
+	}
 	const at = nearest(x, z);
-	return floorAt(x - at.x, z - at.z);
+	return at.y + floorAt(x - at.x, z - at.z);
 }
 
 /** A closed path through these points: x and z, seen from the middle of `at` if that is given. */

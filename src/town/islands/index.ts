@@ -66,5 +66,7 @@ export function trails() {
 export const overview: View = { at: new Vector3(0, -1.6, 0), w: 37, h: 28.5, turn: 0 };
 // On a phone the islands are turned, so they stack instead of floating side by side.
 export const upright: View = { at: new Vector3(0.1, -0.6, -0.6), w: 24.3, h: 33.5, turn: 0.62 };
+/** The same for a tall phone, where one island floats higher and they stand right above each other. */
+export const tall: View = { at: new Vector3(0, -0.6, 0), w: 21, h: 34.5, turn: 0.85 };
 /** The view of all islands from straight aside, turned so that they float side by side. */
 export const level: View = { at: new Vector3(0, -1.6, 0), w: 39, h: 24, turn: -0.697 };

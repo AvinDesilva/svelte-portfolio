@@ -387,5 +387,16 @@ export function ropeBridge(bridge: Bridge, planks: Material) {
 		give(Math.min(1, Math.max(0, position.getX(i) / flat)))
 	);
 	mesh.geometry.setAttribute('give', new BufferAttribute(free, 1));
-	return mesh;
+
+	const points = Array.from({ length: position.count }, (_, i) => {
+		const t = Math.min(1, Math.max(0, position.getX(i) / flat));
+		return { t, over: position.getY(i) - along(bridge, t).y };
+	});
+	/** Hangs it between its ends again, after one of them has moved up or down. */
+	const hang = () => {
+		points.forEach(({ t, over }, i) => position.setY(i, along(bridge, t).y + over));
+		position.needsUpdate = true;
+		mesh.geometry.computeBoundingSphere();
+	};
+	return { mesh, hang };
 }
