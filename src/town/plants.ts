@@ -463,7 +463,7 @@ export function fern(b: Batch, x: number, z: number, s: number, rand: Rand, y = 
 	plant(b, x, y, z, g);
 }
 
-/** Banana plant: long paddles that the wind has torn, and a hand of bananas over a purple bud. */
+/** Banana plant: long paddles that the wind has torn, and a few bananas over a purple bud. */
 export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y = 0) {
 	const r = own(rand);
 	const g = new Growth();
@@ -512,11 +512,13 @@ export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 			const p = (out: number, high: number) => around(a, out, high).add(top).toArray();
 			b.rod(p(0, 0), p(0.26, 0.02), 0.022, '#7a9a45', 4);
 			b.rod(p(0.26, 0.02), p(0.32, -0.5), 0.02, '#7a9a45', 4);
-			for (let i = 0; i < 10; i++) {
-				const way = a + (i % 5) * 1.257 + (i > 4 ? 0.6 : 0);
-				const from = around(a, 0.29, -0.12 - (i > 4 ? 0.13 : 0)).add(top);
-				const to = from.clone().add(around(way, 0.1, 0.12));
-				b.rod(from.toArray(), to.toArray(), 0.034, ink.gold, 5, 0.018);
+			// Hanging by their stalks, each clear of the next
+			for (let i = 0; i < 3; i++) {
+				const way = a + (i - 1) * 1.9;
+				const spot = around(way, 0.075, -0.24)
+					.add(around(a, 0.29, 0))
+					.add(top);
+				b.banana(0.15, spot.x, spot.y, spot.z, [0, way - 1.57, -1.35]);
 			}
 			b.cyl(0.055, 0.005, 0.17, '#7b2b57', ...(p(0.33, -0.66) as [number, number, number]), 6);
 		},
