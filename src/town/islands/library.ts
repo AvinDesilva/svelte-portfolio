@@ -737,7 +737,7 @@ function outdoors(crew: Troop) {
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
 	const flow = new Track(river);
-	const splashes = [spray(crew, waterfall, 26, 22, 1), spray(crew, spring, 8, 9, 0.6)];
+	const splashes = [spray(crew, waterfall, 26, 0, 1), spray(crew, spring, 8, 9, 0.6)];
 
 	return (t: number, lit: number) => {
 		think(t);

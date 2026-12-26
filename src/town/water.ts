@@ -81,7 +81,7 @@ export function pour(b: Batch, f: Fall) {
 	);
 }
 
-/** Drops that jump off a stream, and foam that boils up at its foot. */
+/** Drops that jump off a stream, and foam that boils up at its foot. One that ends in the clouds needs no foam. */
 export function spray(crew: Troop, f: Fall, drops: number, puffs: number, size: number) {
 	const part = (node: Object3D, i: number) => ({ node, i, by: (i * 0.618) % 1 });
 	const flying = Array.from({ length: drops }, (_, i) =>
@@ -109,7 +109,7 @@ export function spray(crew: Troop, f: Fall, drops: number, puffs: number, size: 
 				0.05 + fallen * 0.7 - fallen ** 2 * 1.1,
 				f.thick + fallen * (f.out + 0.12 + by * 0.2)
 			);
-			node.scale.setScalar(lit * size * Math.min(1, k * 8, (1 - k) * 4) + 0.0001);
+			node.scale.setScalar(lit * size * clamp(Math.min(k * 8, (0.75 - k) * 3), 0, 1) + 0.0001);
 		}
 		for (const { node, i, by } of foam) {
 			const k = (t * 0.75 + by) % 1;

@@ -202,7 +202,7 @@ export function createLooks(lamps: Vector3[]) {
 				fragment = fragment.replace(
 					'#include <opaque_fragment>',
 					`#include <opaque_fragment>
-					gl_FragColor.a = 1.0 - smoothstep(0.76, 1.04, fallen / ${LONGEST.toFixed(1)} + (own - 0.5) * 0.22);`
+					gl_FragColor.a = 1.0 - smoothstep(0.58, 0.95, fallen / ${LONGEST.toFixed(1)} + (own - 0.5) * 0.1);`
 				);
 			shader.fragmentShader = fragment;
 		};
