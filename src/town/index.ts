@@ -31,6 +31,7 @@ import {
 	WORKSHOP,
 	bridges,
 	deck,
+	hooks,
 	libraryIsland,
 	loads,
 	rim,
@@ -45,7 +46,8 @@ import { Crowd } from './people';
 import { FLOOR } from './platform';
 import { createPelican } from './pelican';
 import { createRider } from './rider';
-import { backdrop, balloon, cirrus } from './sky';
+import { hangSigns, signTargets } from './signs';
+import { backdrop, balloon, birds, cirrus, sail } from './sky';
 import { createWalkers } from './walkers';
 import { benches, workshop } from './workshop';
 
@@ -57,6 +59,8 @@ interface Mood {
 	sky: string;
 	/** The brighter air towards the horizon. */
 	low: string;
+	/** How bright the stars are, from 0 to 1. */
+	stars: number;
 	/** How far the blues of islands and clouds are turned around the colour wheel, in degrees. */
 	hue: number;
 	sun: string;
@@ -72,6 +76,7 @@ export const moods: Mood[] = [
 		name: 'Moonlight',
 		sky: '#071c33',
 		low: '#2a7299',
+		stars: 1,
 		hue: 0,
 		sun: '#d3e9ff',
 		sunPower: 1.75,
@@ -83,6 +88,7 @@ export const moods: Mood[] = [
 		name: 'Orchid',
 		sky: '#1f0f38',
 		low: '#8b5299',
+		stars: 1,
 		hue: 78,
 		sun: '#ffdcf6',
 		sunPower: 1.8,
@@ -94,6 +100,7 @@ export const moods: Mood[] = [
 		name: 'Rainforest',
 		sky: '#06281f',
 		low: '#33896c',
+		stars: 1,
 		hue: -52,
 		sun: '#f4ffd9',
 		sunPower: 1.8,
@@ -105,6 +112,7 @@ export const moods: Mood[] = [
 		name: 'Ember',
 		sky: '#33101c',
 		low: '#b85c48',
+		stars: 1,
 		hue: 152,
 		sun: '#ffd9ba',
 		sunPower: 1.9,
@@ -116,6 +124,7 @@ export const moods: Mood[] = [
 		name: 'Daybreak',
 		sky: '#17627a',
 		low: '#32839a',
+		stars: 0.4,
 		hue: -14,
 		sun: '#fff1d2',
 		sunPower: 2.6,
@@ -136,12 +145,10 @@ const views: Record<Place | 'tall', { at: Vector3; w: number; h: number; turn: n
 
 export interface Options {
 	canvas: HTMLCanvasElement;
-	/** Takes the touches: the canvas and the signs over it. */
+	/** Takes the touches: the canvas and the labels over it. */
 	stage: HTMLElement;
 	/** The dice button. The bird is drawn where it sits. */
 	corner: HTMLElement;
-	/** The page's heading, over the picture. */
-	heading: HTMLElement;
 	/** Space taken by the page's own panels, in pixels. */
 	insets: () => { top: number; right: number; bottom: number; left: number };
 	calm: boolean;
@@ -177,7 +184,9 @@ export function createTown(o: Options) {
 	const sky = new Color(moods[0].sky);
 	const low = new Color(moods[0].low);
 	const wisps = new Color();
-	scene.add(backdrop(sky, low));
+	const air = backdrop(sky, low);
+	const flocks = birds();
+	scene.add(air.mesh, flocks.mesh);
 
 	const hue = { value: 0 };
 	const grown = { value: 0 };
@@ -278,9 +287,10 @@ export function createTown(o: Options) {
 		return group;
 	};
 	const clouds = cirrus(wisps);
-	riser(0, 1.5).add(clouds);
+	riser(0, 1.5).add(clouds.group);
 
 	const island = (
+		name: 'workshop' | 'library',
 		c: Vector3,
 		from: number,
 		land: typeof libraryIsland,
@@ -290,16 +300,21 @@ export function createTown(o: Options) {
 		const [ground, room, glow, fall] = [batch(), batch(), batch(), batch()];
 		land(ground, glow, fall);
 		const made = furnish({ b: room, glow }, crowd);
+		const words =
+			name === 'workshop'
+				? hangSigns(room, glow, 'Workshop', ink.woodDark, hooks.workshop, () => wake())
+				: hangSigns(room, glow, 'Library', '#0d6b52', hooks.library, () => wake());
+		words.position.copy(c);
 		const group = riser(from, 1.9);
 		const earth = ground.build(terrain);
 		// After everything solid, and before the pools of light
 		earth.renderOrder = -0.5;
-		group.add(earth, room.build(built), glow.build(glowing, false));
+		group.add(earth, room.build(built), glow.build(glowing, false), words);
 		if (c === LIBRARY) group.add(fall.build(water, false));
 		return { ...made, group };
 	};
-	const shop = island(WORKSHOP, 0.1, workshopIsland, workshop);
-	const books = island(LIBRARY, 0.4, libraryIsland, library);
+	const shop = island('workshop', WORKSHOP, 0.1, workshopIsland, workshop);
+	const books = island('library', LIBRARY, 0.4, libraryIsland, library);
 	bridges.forEach((bridge, i) => {
 		const b = new Batch();
 		ropeBridge(b, bridge);
@@ -416,14 +431,14 @@ export function createTown(o: Options) {
 	}
 	scene.add(pools);
 
-	// Invisible boxes that take the clicks
+	// Invisible boxes that take the clicks, over each room and its signs
 	const targets = (
 		[
 			['workshop', WORKSHOP, 10.6, 2, 8.6],
 			['library', LIBRARY, 10.6, 2, 8.6]
 		] as const
 	).map(([name, at, w, h, d]) => {
-		const t = new Batch(at.x, 0, at.z)
+		const t = signTargets(new Batch(at.x, 0, at.z), hooks[name])
 			.box(w, h, d, '#fff', 0, 0, 0)
 			.build(new MeshBasicMaterial({ visible: false }), false);
 		t.name = name;
@@ -483,10 +498,6 @@ export function createTown(o: Options) {
 	/** Seconds since things began to rise. */
 	let rise = RISEN;
 	const labels: { el: HTMLElement; at: Vector3 }[] = [];
-	/** The island signs, with the size each one takes on screen. */
-	const signs: { el: HTMLElement; board: HTMLElement; middle: Vector3; other: Vector3 }[] = [];
-	/** The page's own heading, which the signs keep clear of. */
-	const heading = { right: 0, top: 0, bottom: 0 };
 	let width = 1;
 	let height = 1;
 	let running = false;
@@ -559,20 +570,12 @@ export function createTown(o: Options) {
 		swinger.hips[1].rotation.x = Math.sin(t * 1.5 + 0.9) * 0.5 - 0.3;
 		swinger.knees[0].rotation.x = swinger.knees[1].rotation.x = 0.7;
 
-		// A long way round both islands, bobbing on the air
-		const lap = 1.5 - t * 0.03;
-		canoe.position.set(
-			Math.cos(lap) * 19.5,
-			2 + Math.sin(t * 0.7) * 0.3 - (1 - settle((rise - 1.6) / 2, 0)) * 26,
-			Math.sin(lap) * 13.5
-		);
-		canoe.rotation.set(
-			0,
-			Math.atan2(Math.sin(lap) * 19.5, -Math.cos(lap) * 13.5),
-			Math.sin(t * 1.1) * 0.05
-		);
+		// Drifting the same way as the clouds
+		sail(canoe, t);
+		canoe.position.y -= (1 - settle((rise - 1.6) / 2, 0)) * 26;
 		envelope.position.copy(canoe.position);
 		envelope.rotation.copy(canoe.rotation);
+		envelope.scale.copy(canoe.scale);
 		const pull = Math.sin(t * 2.2);
 		paddler.body.rotation.x = 0.12 + pull * 0.14;
 		paddler.reach(1, -0.9 + pull * 0.5, -0.5, 0.5);
@@ -607,7 +610,9 @@ export function createTown(o: Options) {
 			);
 		});
 		flies.instanceMatrix.needsUpdate = true;
-		clouds.position.set(Math.sin(t * 0.03) * 4, Math.sin(t * 0.35) * 0.3, -Math.sin(t * 0.03) * 4);
+		clouds.drift(t);
+		flocks.fly(t, late);
+		air.uniforms.time.value = t;
 		crowd.all.forEach((one, i) =>
 			one.root.scale.setScalar(
 				sizes[i] * Math.max(0.0001, settle((rise - 2.4 - (i % 13) * 0.07) / 0.6, 2))
@@ -628,6 +633,7 @@ export function createTown(o: Options) {
 		sky.lerp(scratch.c.set(g.sky), blend);
 		low.lerp(scratch.c.set(g.low), blend);
 		wisps.set('#ffffff').lerp(low, 0.35);
+		air.uniforms.stars.value += (g.stars - air.uniforms.stars.value) * blend;
 		sun.color.lerp(scratch.c.set(g.sun), blend);
 		fill.color.lerp(scratch.c.set(g.fill), blend);
 		sun.intensity += (g.sunPower - sun.intensity) * blend;
@@ -660,7 +666,9 @@ export function createTown(o: Options) {
 		lift();
 		animate(clock);
 		const facing = Math.PI / 4 + eye.turn;
-		const [rx, rz] = [Math.cos(facing), -Math.sin(facing)];
+		air.uniforms.turn.value = -eye.turn / (Math.PI * 2);
+		renderer.getDrawingBufferSize(air.uniforms.size.value);
+		air.uniforms.sharp.value = renderer.getPixelRatio();
 		towards.value.set(Math.sin(facing), Math.cos(facing));
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
@@ -675,24 +683,6 @@ export function createTown(o: Options) {
 			renderer.setScissorTest(true);
 			renderer.clearDepth();
 			renderer.render(rider.scene, rider.camera);
-		}
-		// Each sign hangs under the outer side of its island, away from the other one, where only sky is behind it.
-		for (const { el, board, middle, other } of signs) {
-			const apart = (middle.x - other.x) * rx + (middle.z - other.z) * rz;
-			const side = clamp(apart / 3.5, -1, 1);
-			// Further out where the islands are stacked, so the sign clears the bridges and the island below.
-			const out = side * (Math.abs(apart) < 12 ? 6.2 : 4.6);
-			scratch.v.set(middle.x + rx * out, -7.9, middle.z + rz * out).project(camera);
-			const w = board.offsetWidth / 2 + 8;
-			const h = board.offsetHeight + 24;
-			let x = ((scratch.v.x + 1) / 2) * width;
-			let y = ((1 - scratch.v.y) / 2) * height;
-			// Keep a sign whole while its island is on screen.
-			if (x > -w * 2 && x < width + w * 2) x = clamp(x, w, width - w);
-			if (y < height + 80) y = Math.min(y, height - h);
-			if (place === 'town' && y + h > heading.top && y < heading.bottom && x - w < heading.right)
-				x = heading.right + w;
-			el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
 		}
 		for (const { el, at } of labels) {
 			scratch.v.copy(at).project(camera);
@@ -759,12 +749,6 @@ export function createTown(o: Options) {
 			x: r.left - c.left,
 			y: r.top - c.top,
 			size: Math.min(r.width, r.height)
-		});
-		const h = o.heading.getBoundingClientRect();
-		Object.assign(heading, {
-			right: h.right - c.left,
-			top: h.top - c.top,
-			bottom: h.bottom - c.top
 		});
 	};
 	const resize = () => {
@@ -872,7 +856,7 @@ export function createTown(o: Options) {
 	o.stage.addEventListener('pointerup', release);
 	o.stage.addEventListener('pointercancel', release);
 	o.stage.addEventListener('pointerleave', () => hover(null));
-	// Letting go over a sign after a drag must not open it.
+	// Letting go over a label after a drag must not open it.
 	o.stage.addEventListener(
 		'click',
 		(e) => {
@@ -925,13 +909,6 @@ export function createTown(o: Options) {
 		/** Turns the islands by hand, for the arrow keys. */
 		spin(by: number) {
 			hand.turn += by;
-			wake();
-		},
-		/** Hangs a sign under one of the islands. */
-		sign(el: HTMLElement, name: 'workshop' | 'library') {
-			const [middle, other] = name === 'workshop' ? [WORKSHOP, LIBRARY] : [LIBRARY, WORKSHOP];
-			signs.push({ el, board: el.querySelector('span')!, middle, other });
-			measure();
 			wake();
 		},
 		label(el: HTMLElement, at: [number, number, number]) {

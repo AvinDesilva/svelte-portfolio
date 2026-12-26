@@ -16,7 +16,8 @@ npm run build    # type check, then a static site in build/
 | `src/main.ts`                        | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
 | `src/town/index.ts`                  | Camera, light, clicks, the rise when the page opens and the drawing loop.                      |
 | `src/town/land.ts`                   | Both islands, the rope bridges, stream and jungle, and the paths the walkers take.             |
-| `src/town/sky.ts`                    | The sky's gradient, the cirrus clouds and the balloon.                                         |
+| `src/town/sky.ts`                    | The sky's gradient and stars, the wind that moves the clouds and the boat, and the birds.      |
+| `src/town/signs.ts`                  | The wooden name boards that hang on the cliffs.                                                |
 | `src/town/platform.ts`               | The floor and short wall with gaps, shared by both rooms.                                      |
 | `src/town/workshop.ts`, `library.ts` | What stands in each room and what its monkeys do.                                              |
 | `src/town/people.ts`                 | One monkey, with joints, and the crowd that draws them all together.                           |
@@ -32,4 +33,4 @@ fewer pixels. The loop stops while the tab is hidden, and nothing moves by itsel
 
 1. Add an `<article id="my-project">` to the workshop in `index.html`.
 2. Build its bench in `src/town/workshop.ts` and add the bench's position to `benches`.
-3. Add a `.tag` link with `data-bench="my-project"` to `#signs` in `index.html`.
+3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

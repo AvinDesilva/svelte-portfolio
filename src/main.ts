@@ -5,6 +5,7 @@ import type { Place } from './town';
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const root = document.documentElement;
 const narrow = matchMedia('(max-width: 720px)');
+const doors = [...document.querySelectorAll<HTMLAnchorElement>('header nav a')];
 const sections = [...document.querySelectorAll<HTMLElement>('main section')];
 
 /** Reads the address: a room, or one of the projects inside it. */
@@ -30,7 +31,6 @@ async function open() {
 		canvas: $<HTMLCanvasElement>('#town'),
 		stage: $('#stage'),
 		corner: $('#dice'),
-		heading: $('header'),
 		calm: matchMedia('(prefers-reduced-motion: reduce)').matches,
 		insets() {
 			const panel = sections.find((s) => s.classList.contains('open'));
@@ -49,16 +49,13 @@ async function open() {
 			location.hash = what;
 		},
 		onHover(what) {
-			for (const s of document.querySelectorAll<HTMLElement>('.sign'))
-				s.classList.toggle('near', s.dataset.place === what);
+			for (const a of doors) a.classList.toggle('near', a.hash === `#${what}`);
 		}
 	});
 
-	for (const sign of document.querySelectorAll<HTMLElement>('.sign')) {
-		const name = sign.dataset.place as 'workshop' | 'library';
-		town.sign(sign, name);
-		sign.addEventListener('pointerenter', () => town.hover(name));
-		sign.addEventListener('pointerleave', () => town.hover(null));
+	for (const a of doors) {
+		a.addEventListener('pointerenter', () => town.hover(a.hash.slice(1)));
+		a.addEventListener('pointerleave', () => town.hover(null));
 	}
 	for (const tag of document.querySelectorAll<HTMLElement>('.tag'))
 		town.label(tag, town.benches[tag.dataset.bench!]);

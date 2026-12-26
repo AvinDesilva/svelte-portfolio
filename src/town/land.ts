@@ -9,10 +9,28 @@ import {
 import { Batch, ink, seeded, type Point } from './kit';
 import { banana, bush, canopy, fern, greatTree, mushrooms, palm, vine } from './plants';
 import { FLOOR, HALF_D, HALF_W } from './platform';
+import type { Hook } from './signs';
 
 /** The middle of each island, and of the outdoor room on it. */
 export const WORKSHOP = new Vector3(-11.3, 0, 1);
 export const LIBRARY = new Vector3(11.3, 0, -1);
+
+/** Where the signs hang: on all four sides of the cliffs, clear of the bridges and the dock. */
+export const hooks: Record<'workshop' | 'library', Hook[]> = {
+	workshop: [
+		[0, 8.1, 0],
+		[9.25, -4.2, Math.PI / 2 + 0.28],
+		[-9.4, 0, -Math.PI / 2],
+		[0, -8.1, Math.PI]
+	],
+	library: [
+		[0.6, 8.1, 0],
+		[9.4, 0, Math.PI / 2],
+		[-9.25, -4.2, -Math.PI / 2 - 0.28],
+		// Beside the dock
+		[3.3, -8.1, Math.PI]
+	]
+};
 
 /** Height of the stone just below the grass. */
 const LEDGE = -0.4;
@@ -356,11 +374,13 @@ function jungle(
 		if (!clear(x, z, 0.95) || placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1.3)) continue;
 		// Tall trees only at the back as first seen, so they never hide the rooms.
 		const front = x + z > 1;
+		// Short palms on the side of the bridges, so they don't hide the other island's sign
+		const short = front || x * middle.x < -45;
 		const kind = placed.length % 4;
-		if (kind === 0) palm(b, x, z, front ? 1.5 + rand() * 0.4 : 3 + rand() * 1.2, rand);
+		if (kind === 0) palm(b, x, z, short ? 1.5 + rand() * 0.4 : 3 + rand() * 1.2, rand);
 		else if (kind === 1) canopy(b, x, z, front ? 0.55 : 0.9 + rand() * 0.5, rand);
 		else if (kind === 2) banana(b, x, z, front ? 0.85 : 1.3, rand);
-		else palm(b, x, z, front ? 1.2 : 2.2 + rand(), rand);
+		else palm(b, x, z, short ? 1.2 : 2.2 + rand(), rand);
 		placed.push([x, z]);
 	}
 	for (let i = 0, n = 0; i < 400 && n < 26; i++) {
@@ -493,10 +513,13 @@ export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
 	const grass = lawn(b, 15);
 	sand(b, LIBRARY, rand);
 	greatTree(b, readingTree.x, readingTree.z, perch.toArray(), rand);
-	b.at(2.3, 0, -6.6, 0, () => temple(b, new Batch(), 0, 0), 0.5);
-	glow.at(2.3, 0, -6.6, 0, () => temple(new Batch(), glow, 0, 0), 0.5);
 
 	pier(b, glow, seeded(51));
+	const low = seeded(33);
+	fern(b, 1.3, -6.6, 1, low);
+	bush(b, 2.3, -6.9, 0.7, low);
+	fern(b, 3.1, -6.3, 0.9, low);
+	mushrooms(glow, b, 2.0, -6.1);
 	const wide = (t: number) => 0.85 + 0.2 * Math.sin(t * 17);
 	for (const [more, y, color] of [
 		[0.4, 0.026, ink.earth],
@@ -559,6 +582,7 @@ export function libraryIsland(b: Batch, glow: Batch, fall: Batch) {
 		[
 			room,
 			[-4.6, -6.4, 1.7, 1.7],
+			// Only low plants beside the dock, so the pelican stays in view
 			[2.3, -6.5, 1.8, 1.4],
 			[dock.x, -7, 1.7, 2],
 			[1.1, 6.4, 3.4, 1.1],
@@ -650,59 +674,6 @@ export function ropeBridge(b: Batch, bridge: (typeof bridges)[number]) {
 			for (const t of [0.22, 0.5, 0.74]) vine(b, t * flat, y(t) - 0.08, s, 0.4 + rand() * 0.5);
 		}
 	});
-}
-
-/** An overgrown step temple. The stream starts behind it. */
-function temple(b: Batch, glow: Batch, x: number, z: number) {
-	const rand = seeded(17);
-	const steps = [
-		[4.6, 0.9],
-		[3.6, 0.85],
-		[2.6, 0.85],
-		[1.7, 1.15]
-	];
-	let y = 0;
-	for (const [w, h] of steps) {
-		b.box(w, h, w, ink.stone, x, y, z);
-		b.box(w + 0.16, 0.14, w + 0.16, ink.stoneDark, x, y + h - 0.14, z);
-		for (let i = 0; i < w * 3; i++) {
-			const along = (rand() - 0.5) * (w - 0.5);
-			const up = y + 0.1 + rand() * (h - 0.45);
-			const c = rand() > 0.5 ? '#4d92a0' : ink.stoneDark;
-			b.box(0.42, 0.2, 0.03, c, x + along, up, z + w / 2);
-			b.box(0.03, 0.2, 0.42, c, x + w / 2, up, z + along);
-			b.box(0.42, 0.2, 0.03, c, x - along, up, z - w / 2);
-			b.box(0.03, 0.2, 0.42, c, x - w / 2, up, z - along);
-		}
-		for (let i = 0; i < 3; i++)
-			b.cyl(
-				0.4,
-				0.45,
-				0.05,
-				ink.leaf,
-				x + (rand() - 0.5) * w * 0.8,
-				y + h,
-				z + (rand() > 0.5 ? 1 : -1) * w * 0.42,
-				7
-			);
-		for (const s of [-0.38, 0.1, 0.42]) {
-			vine(b, x + w * s, y + h, z + w / 2 + 0.05, h * (0.5 + rand() * 0.45));
-			vine(b, x + w / 2 + 0.05, y + h, z - w * s, h * (0.5 + rand() * 0.45));
-		}
-		y += h;
-	}
-	for (let i = 0; i < 9; i++)
-		b.box(0.95, 0.29 * (i + 1), 0.24, '#5695a1', x, 0, z + 2.52 - i * 0.2);
-	b.box(0.62, 0.8, 0.04, ink.dark, x, 2.62, z + 0.86);
-	glow.box(0.44, 0.62, 0.05, '#ffb74a', x, 2.62, z + 0.87);
-	b.box(2, 0.16, 2, ink.stoneDark, x, y, z);
-	// A stone monkey face over the door
-	b.ball(0.34, '#5695a1', x, 3.75, z + 0.9, 1);
-	for (const s of [-1, 1]) {
-		b.ball(0.13, '#5695a1', x + s * 0.36, 3.82, z + 0.86, 1);
-		glow.ball(0.055, '#ffd98a', x + s * 0.12, 3.84, z + 1.22, 0);
-	}
-	b.ball(0.17, '#6ba7b1', x, 3.64, z + 1.14, 1);
 }
 
 /** A handcart full of bananas. */
