@@ -89,7 +89,7 @@ export interface Options {
 }
 
 /** How much higher the workshop floats on a tall, narrow screen, which would stay empty above and below otherwise. */
-const STAGGER = 5;
+const STAGGER = 7;
 /** How much of that a screen of this shape gets: none when it is less than 1.5 times as high as wide. */
 const staggerFor = (width: number, height: number) =>
 	STAGGER * clamp((height / width - 1.5) / 0.4, 0, 1);
