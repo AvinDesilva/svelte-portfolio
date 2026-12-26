@@ -143,7 +143,9 @@ export function createLooks(lamps: Vector3[]) {
 					{
 						vec3 c = diffuseColor.rgb;
 						vec3 k = vec3(0.57735);
-						vec3 t = c * cos(hue) + cross(k, c) * sin(hue) + k * dot(k, c) * (1.0 - cos(hue));
+						// Leaves go only a little way towards yellow, or the jungle would look dried up.
+						float turn = hue * mix(hue < 0.0 ? 0.25 : 1.0, 1.0, smoothstep(0.4, 1.0, c.b / max(c.g, 0.001)));
+						vec3 t = c * cos(turn) + cross(k, c) * sin(turn) + k * dot(k, c) * (1.0 - cos(turn));
 						diffuseColor.rgb = mix(c, max(t, 0.0), smoothstep(0.0, 0.04, max(c.g, c.b) - c.r));
 					}`
 				);

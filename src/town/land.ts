@@ -9,7 +9,20 @@ import {
 } from 'three';
 import { Batch, ink, seeded, type Point } from './kit';
 import { along, give, nearest, onBridge, rounds, type Bridge } from './map';
-import { banana, bush, canopy, fern, mushrooms, palm, vine } from './plants';
+import {
+	bamboo,
+	banana,
+	bigLeaf,
+	bush,
+	canopy,
+	fern,
+	flameTree,
+	flowers,
+	mushrooms,
+	palm,
+	treeFern,
+	vine
+} from './plants';
 import { HALF_D, HALF_W } from './platform';
 
 /** Height of the stone just below the grass. */
@@ -206,11 +219,20 @@ export function jungle(
 		// Tall trees only at the back as first seen, so they never hide the rooms.
 		const front = x + z > 1;
 		const short = front || plot.low(x, z);
-		const kind = placed.length % 4;
-		if (kind === 0) palm(b, x, z, short ? 1.5 + rand() * 0.4 : 3 + rand() * 1.2, rand);
-		else if (kind === 1) canopy(b, x, z, front ? 0.55 : 0.9 + rand() * 0.5, rand);
-		else if (kind === 2) banana(b, x, z, front ? 0.85 : 1.3, rand);
-		else palm(b, x, z, short ? 1.2 : 2.2 + rand(), rand);
+		const mid = plot.low(x, z) ? 0.75 : 0.9 + rand() * 0.45;
+		const size = front ? 0.55 : mid;
+		// Neighbours are of different kinds, and none of them grows the same way twice.
+		const kinds = [
+			() => palm(b, x, z, short ? 1.5 + rand() * 0.4 : 3 + rand() * 1.2, rand),
+			() => canopy(b, x, z, size, rand, 0, 'round'),
+			() => banana(b, x, z, front ? 0.85 : 1.25, rand),
+			() => treeFern(b, x, z, short ? 0.8 : 1.5 + rand() * 0.6, rand),
+			() => flameTree(b, x, z, size, rand),
+			() => palm(b, x, z, short ? 1.2 : 2.2 + rand(), rand),
+			() => (short ? bigLeaf(b, x, z, 1, rand) : bamboo(b, x, z, 2.6 + rand() * 0.8, rand)),
+			() => canopy(b, x, z, size, rand, 0, 'tiers')
+		];
+		kinds[placed.length % kinds.length]();
 		placed.push([x, z]);
 	}
 	for (let i = 0, n = 0; i < 400 && n < 26; i++) {
@@ -218,6 +240,8 @@ export function jungle(
 		if (!clear(x, z, 0.75)) continue;
 		if (n % 4 === 3) mushrooms(glow, b, x, z);
 		else if (n % 4 === 1) bush(b, x, z, 0.7 + rand() * 0.35, rand);
+		else if (n % 8 === 2) flowers(b, x, z, 1 + rand() * 0.4, rand);
+		else if (n % 8 === 4) bigLeaf(b, x, z, 0.6 + rand() * 0.25, rand);
 		else if (n % 8 === 0) b.ball(0.2 + rand() * 0.22, '#1b6f97', x, 0.05, z, 0, '#0d4d76');
 		else fern(b, x, z, 0.8 + rand() * 0.5, rand);
 		n++;

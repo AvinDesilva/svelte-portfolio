@@ -92,10 +92,13 @@ export class Batch {
 		return this;
 	}
 
-	/** `low` is an optional second colour that the shape fades to at its foot. */
+	/**
+	 * `low` is an optional second colour that the shape fades to at its foot.
+	 * With no `color`, the shape brings one for each of its corners.
+	 */
 	add(
 		geo: BufferGeometry,
-		color: string,
+		color: string | null,
 		x = 0,
 		y = 0,
 		z = 0,
@@ -112,7 +115,8 @@ export class Batch {
 		const from = g.attributes.position.array;
 		const facing = g.attributes.normal.array;
 		const corners = g.attributes.position.count;
-		const top = tint(color);
+		const painted = color === null ? g.attributes.color.array : null;
+		const top = tint(color ?? '#ffffff');
 		const foot = low ? tint(low) : top;
 		if (low && !g.boundingBox) g.computeBoundingBox();
 		const start = low ? g.boundingBox!.min.y : 0;
@@ -130,7 +134,11 @@ export class Batch {
 			pos[p] = e[0] * vx + e[4] * vy + e[8] * vz + e[12];
 			pos[p + 1] = e[1] * vx + e[5] * vy + e[9] * vz + e[13];
 			pos[p + 2] = e[2] * vx + e[6] * vy + e[10] * vz + e[14];
-			if (low) {
+			if (painted) {
+				col[q] = painted[j] * 65535 + 0.5;
+				col[q + 1] = painted[j + 1] * 65535 + 0.5;
+				col[q + 2] = painted[j + 2] * 65535 + 0.5;
+			} else if (low) {
 				const k = (vy - start) / span;
 				col[q] = (foot.r + (top.r - foot.r) * k) * 65535 + 0.5;
 				col[q + 1] = (foot.g + (top.g - foot.g) * k) * 65535 + 0.5;

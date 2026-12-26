@@ -69,6 +69,12 @@ For another kind of animal, make a `Creature`, add joints with `joint` and hang 
 `pelican.ts` does. Only joints can move. An animal that flies between islands belongs with the `roamers` in
 `src/town/index.ts`, and in `scripts/budget.mjs`.
 
+## Adding a plant
+
+Plants are in `src/town/plants.ts`, and are put together from the trunks, leaves and leaf clouds in `src/town/foliage.ts`.
+A plant grows into one `Growth` and takes its random numbers from `own(rand)`, so that no two are alike and a change to
+one never moves the others. To let it grow wild, add it to `kinds` in `jungle` in `src/town/land.ts`.
+
 ## Adding a project
 
 1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above. Its pictures
