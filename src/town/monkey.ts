@@ -225,7 +225,7 @@ export class Monkey extends Creature {
 		for (const a of this.ankles) this.hang('dot', a, face, [0.095, 0.055, 0.16], [0, -0.03, 0.06]);
 		this.shade = this.joint(this.root, 0, 0.02, 0);
 		this.hang('shade', this.shade, '#041a2b', [1, 1, 1]);
-		this.drag();
+		this.rest();
 		this.look();
 		this.idle = (t, i) => {
 			this.tail.rotation.y = Math.sin(t * 1.6 + i * 1.7) * 0.25;
@@ -434,10 +434,10 @@ export class Monkey extends Creature {
 		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
 	}
 
-	/** Upper arms down along the body, and the rest trailing behind on the ground, as they are too long to hang. */
-	drag() {
+	/** Upper arms down along the body, and the hands in front on the ground, as the arms are too long to hang. */
+	rest() {
 		for (const s of [0, 1] as const)
-			this.grab(s, s ? 0.42 : -0.42, -0.265, -0.47, [s ? 0.35 : -0.35, -0.6, 0.7]);
+			this.grab(s, s ? 0.38 : -0.38, -0.265, 0.33, [s ? 0.3 : -0.3, -0.5, -0.75]);
 	}
 
 	/** Lets the hem lie on the lap, or the legs would go through it. */
