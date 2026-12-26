@@ -19,14 +19,20 @@ npm run budget   # weigh the islands and animals
 | `src/town/islands/`                                                        | One file for each island, and the list of all of them in `index.ts`.                           |
 | `src/town/map.ts`                                                          | Where the islands, bridges and shared walking rounds are.                                      |
 | `src/town/crowd.ts`                                                        | Draws all animals together. `Creature` is what every animal is built on.                       |
+| `src/town/banana.ts`                                                       | The shape of a banana, for animals (`who.banana`) and for the islands (`b.banana`).            |
+| `src/town/clothes.ts`                                                      | Shirts, sleeves and dungarees, each following the shape of the chest.                          |
+| `src/town/hats.ts`                                                         | The baseball cap and the hard hat.                                                             |
+| `src/town/props.ts`                                                        | Bigger things that animals hold: the toolbox and the watering can.                             |
+| `src/town/ease.ts`                                                         | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.   |
 | `src/town/monkey.ts`, `pelican.ts`                                         | The animals. `rider.ts` is the macaw in the corner with its own small picture.                 |
+| `src/town/face.ts`                                                         | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.      |
 | `src/town/walkers.ts`                                                      | Sends monkeys around their rounds.                                                             |
 | `src/town/index.ts`                                                        | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.        |
 | `src/town/controls.ts`                                                     | Turning, tilting and zooming by touch, mouse and wheel.                                        |
 | `src/town/looks.ts`, `moods.ts`                                            | The materials that everything shares, and the colours the dice switch between.                 |
 | `src/town/kit.ts`                                                          | `Batch`, which merges many small shapes into one mesh, and the palette.                        |
 | `src/town/land.ts`, `plants.ts`, `furniture.ts`, `platform.ts`, `signs.ts` | Parts to build an island from.                                                                 |
-| `src/town/sky.ts`                                                          | The gradient and stars, the wind that moves the clouds and the boat, and the birds.            |
+| `src/town/sky.ts`                                                          | The gradient, stars, curling clouds and birds, and the wind that moves clouds and boat.        |
 
 ## What keeps it fast
 
@@ -41,6 +47,7 @@ download.
 - **One lamp per island, one per pixel.** Use `pools` for more lamplight. Never add a light from three.js: every pixel
   on every island would pay for it.
 - **No new materials.** Take one from `looks.ts`. Each new one is another shader to prepare while the page opens.
+- **Clouds are drawn small.** They are soft, so they are worked out for one pixel in nine and stretched.
 - **Nothing is made anew on each frame.** Work things out once, outside the function that moves an animal.
 
 Shadows are drawn once and kept. The loop runs at half speed until something is touched, stops while the tab is hidden
@@ -64,6 +71,8 @@ Signs, clicks, camera, lamp, shadows, fireflies and the rise from the clouds fol
 
 A monkey is `new Monkey(crew, { fur: '#8c5230', top: ink.red })` in the `furnish` part of its island, moved in the
 function that part returns. `stroll` in `walkers.ts` sends it around a round.
+`look` opens and shuts its mouth and eyes, and pricks up or lowers its ears. Blinking, twitching and bouncing ears happen by
+themselves. `grab` puts a hand on something it holds. `work` takes angles for arms at a bench.
 
 For another kind of animal, make a `Creature`, add joints with `joint` and hang shapes on them with `hang`, as
 `pelican.ts` does. Only joints can move. An animal that flies between islands belongs with the `roamers` in

@@ -32,7 +32,7 @@ import { pelican } from './pelican';
 import { FLOOR } from './platform';
 import { createRider } from './rider';
 import { hangSigns, lettering, signTargets } from './signs';
-import { backdrop, balloon, birds, cirrus, sail } from './sky';
+import { backdrop, balloon, birds, clouds, sail } from './sky';
 import { travellers } from './walkers';
 
 /** The view of one island. */
@@ -188,7 +188,7 @@ function paddler(crew: Troop) {
 	who.hang('ball', canoe, ink.woodDeep, [0.33, 0.12, 1.15], [0, 0.23, 0]);
 	who.hang('limb', who.hands[1], ink.woodLight, [0.05, 0.9, 0.05], [0, 0.35, 0]);
 	who.hang('box', who.hands[1], ink.woodLight, [0.16, 0.34, 0.04], [0, -0.75, 0]);
-	who.hang('banana', canoe, ink.gold, [0.13, 0.13, 0.13], [0, 0.4, 0.75], [1.4, 0, 0]);
+	who.banana(canoe, 0.2, [0, 0.4, 0.75], [0, 0.5, 0]);
 	return {
 		canoe,
 		/** `up` is how far it has climbed, `size` how big it is drawn. */
@@ -198,9 +198,9 @@ function paddler(crew: Troop) {
 			canoe.position.y -= (1 - up) * 26;
 			canoe.scale.multiplyScalar(Math.max(0.0001, size));
 			const pull = Math.sin(t * 2.2);
-			who.body.rotation.x = 0.12 + pull * 0.14;
-			who.reach(1, -0.9 + pull * 0.5, -0.5, 0.5);
-			who.reach(0, -1.1 + pull * 0.4, -0.5, 0.3);
+			who.body.rotation.x = 0.12 + pull * 0.08;
+			who.work(1, -0.9 + pull * 0.28, -0.5, 0.5);
+			who.work(0, -1.1 + pull * 0.22, -0.5, 0.3);
 		}
 	};
 }
@@ -221,7 +221,8 @@ export async function createTown(o: Options) {
 	const sky = new Color(moods[0].sky);
 	const low = new Color(moods[0].low);
 	const wisps = new Color();
-	const air = backdrop(sky, low);
+	const veil = clouds();
+	const air = backdrop(sky, low, wisps, veil.picture.texture);
 	const flocks = birds();
 	scene.add(air.mesh, flocks.mesh);
 
@@ -246,8 +247,8 @@ export async function createTown(o: Options) {
 		risers.push({ group, from, long });
 		return group;
 	};
-	const clouds = cirrus(wisps);
-	riser(0, 1.5).add(clouds.group);
+	/** The clouds rise first, and everything else out of them. */
+	const bed = riser(0, 1.5);
 
 	/** Invisible boxes that take the clicks, over each room and its signs. */
 	const targets: Object3D[] = [];
@@ -352,6 +353,8 @@ export async function createTown(o: Options) {
 	let running = false;
 	let frame = 0;
 	let clock = 2;
+	/** Where the pointer lights up the clouds. */
+	const shine = { on: false, at: new Vector2() };
 	const scratch = { v: new Vector3(), c: new Color() };
 	/** Read from the page only when it changes, because asking on every frame makes the browser lay it out again. */
 	let margins = o.insets();
@@ -407,7 +410,7 @@ export async function createTown(o: Options) {
 		const g = moods[mood];
 		sky.lerp(scratch.c.set(g.sky), blend);
 		low.lerp(scratch.c.set(g.low), blend);
-		wisps.set('#ffffff').lerp(low, 0.35);
+		wisps.set('#ffffff').lerp(low, 0.45);
 		air.uniforms.stars.value += (g.stars - air.uniforms.stars.value) * blend;
 		sun.color.lerp(scratch.c.set(g.sun), blend);
 		fill.color.lerp(scratch.c.set(g.fill), blend);
@@ -439,7 +442,6 @@ export async function createTown(o: Options) {
 		}
 		lift();
 		const lit = clamp(rise - 3, 0, 1);
-		clouds.drift(clock);
 		flocks.fly(clock, lit);
 		air.uniforms.time.value = clock;
 		crowd.update(clock, lit, camera);
@@ -449,6 +451,10 @@ export async function createTown(o: Options) {
 		renderer.getDrawingBufferSize(air.uniforms.size.value);
 		air.uniforms.sharp.value = renderer.getPixelRatio();
 		towards.value.set(Math.sin(facing), Math.cos(facing));
+		const { glow, pointer: spot } = veil.uniforms;
+		glow.value += ((shine.on ? 1 : 0) - glow.value) * blend;
+		spot.value.lerp(shine.at, blend);
+		veil.draw(renderer, camera, clock, bed.position.y);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
 		renderer.clear();
@@ -559,13 +565,18 @@ export async function createTown(o: Options) {
 			const id = hit(e);
 			if (id && id !== place?.id) o.onPick(id);
 		},
-		onHover: (e) => hover(e && hit(e)),
+		onHover(e) {
+			hover(e && hit(e));
+			shine.on = !!e;
+			if (e) shine.at.copy(pointer);
+		},
 		wake
 	});
 	const { hand } = controls;
 
 	// Lets the graphics card get everything ready while the page still answers.
 	await Promise.all([
+		renderer.compileAsync(veil.scene, camera),
 		renderer.compileAsync(scene, camera),
 		renderer.compileAsync(rider.scene, rider.camera)
 	]);

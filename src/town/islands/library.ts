@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import type { Troop } from '../crowd';
+import { spell } from '../ease';
 import {
 	bench,
 	crate,
@@ -18,6 +19,7 @@ import { loop, places } from '../map';
 import { Monkey } from '../monkey';
 import { banana, bush, fern, greatTree, mushrooms, potted, vine } from '../plants';
 import { FLOOR, HALF_D, HALF_W, platform, type Room } from '../platform';
+import { wateringCan } from '../props';
 import { Track, stroll } from '../walkers';
 import type { Island } from '.';
 
@@ -381,10 +383,9 @@ function furnish(room: Room, crew: Troop) {
 			b.box(0.24, 0.012, 0.32, ink.paper, x, 0, z, [0, r, 0]);
 		b.cyl(0.05, 0.06, 0.09, ink.navy, -0.33, 0, -0.42, 8);
 		b.box(0.015, 0.24, 0.015, ink.paper, -0.32, 0.06, -0.42, [0, 0, -0.4]);
-		// A bowl of bananas keeps everyone going
+		// A banana in a bowl keeps everyone going
 		b.cyl(0.18, 0.09, 0.09, '#3b8f96', 0.75, 0, -0.12, 10);
-		for (let i = 0; i < 4; i++)
-			b.ring(0.12, 0.035, ink.gold, 0.75, 0.09 + i * 0.02, -0.12, [quarter, i * 0.4, i * 1.4], 2.1);
+		b.banana(0.2, 0.75, 0.13, -0.12, [0, 0.5, 0]);
 	});
 	const stool = (x: number, z: number, c: string) => {
 		b.cyl(0.2, 0.2, 0.07, c, x, FLOOR + 0.35, z, 12);
@@ -499,7 +500,7 @@ function furnish(room: Room, crew: Troop) {
 					rand() * 0.5 - 0.25,
 					0
 				]);
-			b.ring(0.1, 0.03, ink.gold, -0.62, 0.03, 0.15, [quarter, 0, 0], 2.1);
+			b.banana(0.13, -0.62, 0.035, 0.15, [quarter, 0, 0]);
 		},
 		0.66
 	);
@@ -561,7 +562,7 @@ function furnish(room: Room, crew: Troop) {
 
 	const y = FLOOR;
 	const reader = new Monkey(crew, { fur: '#4a3226', top: '#e2d3ae', glasses: true });
-	reader.place(rx, y, rz + 0.05).sit(0.46);
+	reader.place(rx, y, rz + 0.24).sit(0.46);
 	const book = reader.book('#b8434a');
 	const student = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: '#7d4a6b' });
 	student.place(-0.45, y, -1.27).sit(0.42);
@@ -592,6 +593,8 @@ function furnish(room: Room, crew: Troop) {
 	small.size = 0.85;
 	small.place(2.4, y + 0.12, 2.05, 0.9).squat();
 	const smallBook = small.book(ink.gold);
+	// All ears for the story
+	small.look(0, 0, 0.9);
 	const teller = new Monkey(crew, { fur: '#5e3d2a', bib: ink.leaf, top: ink.paper });
 	teller.place(3.3, y + 0.1, 2.1, -0.9).squat();
 	teller.book('#27597c');
@@ -600,55 +603,61 @@ function furnish(room: Room, crew: Troop) {
 	hanger.place(perch.x, perch.y, perch.z);
 	hanger.root.rotation.z = Math.PI;
 	hanger.body.position.y = 0.42;
+	hanger.aloft();
 	hanger.book('#3f8a5c');
 
 	return (t: number) => {
-		reader.head.rotation.y = Math.sin(t * 0.8) * 0.18;
+		reader.head.rotation.y = Math.sin(t * 0.8) * 0.1;
 		book.rotation.z = Math.sin(t * 0.5) * 0.03;
 		// Now and then a page is turned.
 		const turn = Math.max(0, Math.sin(t * 0.9) - 0.85) / 0.15;
-		reader.reach(1, -0.6 - turn * 0.2, -0.95 - turn * 0.35, -0.1 - turn * 0.3);
-		scholar.reach(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.15);
-		scholar.reach(0, -0.7, -1.7, 0.2);
-		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.3, 0);
+		reader.grab(1, 0.24 - turn * 0.34, 0.05 + turn * 0.14, 0.5 - turn * 0.06);
+		scholar.work(1, -0.95, -0.55, Math.sin(t * 0.8) * 0.08);
+		scholar.work(0, -0.7, -1.7, 0.2);
+		scholar.head.rotation.set(0.3, Math.sin(t * 0.55 + 2) * 0.17, 0);
 
-		const write = t % 6 < 4.2;
-		student.reach(0, -0.85, -0.6, -0.2);
-		student.reach(
+		const write = spell(t, 6, 4.2);
+		student.work(0, -0.85, -0.6, -0.2);
+		student.work(
 			1,
-			-0.9 + (write ? Math.sin(t * 9) * 0.05 : -0.1),
+			-0.96 + write * (0.06 + Math.sin(t * 9) * 0.028),
 			-0.6,
-			write ? Math.sin(t * 4) * 0.1 : 0
+			write * Math.sin(t * 4) * 0.055
 		);
 		student.body.rotation.x = 0.14;
-		student.head.rotation.x = write ? 0.35 : -0.2;
+		student.look(0, 0, 0.6 - write * 0.9);
+		student.head.rotation.x = write * 0.3 - 0.03;
 		// Asleep on the table
-		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.025;
+		sleeper.body.rotation.x = 0.5 + Math.sin(t * 1.2) * 0.014;
 		sleeper.head.rotation.set(0.35, 0, 0.5);
-		sleeper.reach(0, -1.5, -0.3, 0.2);
-		sleeper.reach(1, -1.5, -0.6, -0.2);
+		sleeper.look(0.08 + Math.sin(t * 1.2) * 0.08, 1, -0.9);
+		sleeper.work(0, -1.5, -0.3, 0.2);
+		sleeper.work(1, -1.5, -0.6, -0.2);
 
 		const stretch = Math.sin(t * 0.7) * 0.5 + 0.5;
-		climber.reach(1, -1.5 - stretch * 1.1, -0.35);
-		climber.reach(0, -1.5, -0.5);
+		climber.work(1, -1.75 - stretch * 0.6, -0.35);
+		climber.work(0, -1.5, -0.5);
 		climber.hips[1].rotation.x = -0.7;
 		climber.knees[1].rotation.x = 0.9;
 		climber.head.rotation.x = -0.25;
 
-		const typing = t % 9 < 6.5;
-		const k = typing ? 1 : 0;
-		typist.reach(0, -0.95 + k * Math.max(0, Math.sin(t * 13)) * -0.22, -0.5);
-		typist.reach(1, -0.95 + k * Math.max(0, Math.sin(t * 11 + 2)) * -0.22, -0.5);
+		const typing = spell(t, 9, 6.5);
+		typist.work(0, -0.95 + typing * Math.max(0, Math.sin(t * 13)) * -0.12, -0.5);
+		typist.work(1, -0.95 + typing * Math.max(0, Math.sin(t * 11 + 2)) * -0.12, -0.5);
+		// Listens up when it stops to think
+		typist.look(0, 0, 0.7 - typing);
 		typist.head.rotation.set(
-			typing ? 0.2 + Math.sin(t * 6) * 0.04 : -0.1,
-			typing ? 0 : Math.sin(t * 2.2) * 0.5,
+			typing * (0.17 + Math.sin(t * 6) * 0.022) - 0.01,
+			(1 - typing) * Math.sin(t * 2.2) * 0.28,
 			0
 		);
 
-		small.head.rotation.y = Math.sin(t * 0.9) * 0.4;
+		small.head.rotation.y = Math.sin(t * 0.9) * 0.22;
 		smallBook.rotation.z = Math.sin(t) * 0.05;
-		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.25, 0);
-		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.1, 0.5, Math.PI + Math.sin(t * 0.9) * 0.08);
+		// Reads aloud
+		teller.look(Math.max(0, Math.sin(t * 7) * Math.sin(t * 2.3)) * 0.7, 0, 0.3);
+		teller.head.rotation.set(0.1, Math.sin(t * 1.3) * 0.14, 0);
+		hanger.root.rotation.set(Math.sin(t * 1.1) * 0.055, 0.5, Math.PI + Math.sin(t * 0.9) * 0.044);
 	};
 }
 
@@ -664,7 +673,7 @@ function outdoors(crew: Troop) {
 	const think = stroll({
 		who: thinker,
 		round,
-		lap: 38,
+		lap: 66,
 		start: 0.3,
 		arms: () => void (novel.rotation.z = 0)
 	});
@@ -673,10 +682,11 @@ function outdoors(crew: Troop) {
 		bib: '#3b8f96',
 		top: ink.red,
 		cap: ink.bamboo,
-		hard: true
+		straw: true
 	});
 	gardener.place(-2.5, 0, 6.4, 1.4);
-	gardener.hang('box', gardener.hands[1], ink.steelLight, [0.2, 0.22, 0.32], [0, -0.1, 0.1]);
+	const pour = wateringCan(gardener, gardener.hands[1], gardener.body);
+	const grip = new Vector3(0.23, 0.24, 0.5);
 	const glints = Array.from({ length: 30 }, () =>
 		crew.loose('spark', '#58d5ea', [0.05, 0.01, 0.42])
 	);
@@ -684,9 +694,12 @@ function outdoors(crew: Troop) {
 
 	return (t: number, lit: number) => {
 		think(t);
-		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.5;
-		gardener.reach(1, -0.9, -0.4);
-		gardener.reach(0, -0.2, -0.3);
+		gardener.root.rotation.y = 0.9 + Math.sin(t * 0.8) * 0.28;
+		gardener.grab(1, grip.x, grip.y, grip.z);
+		gardener.level(1);
+		// Pours for a while, then lifts the can to look
+		pour(t, 0.08 + spell(t, 7, 4.6) * 0.62, grip);
+		gardener.reach(0, 0.35, -1.9);
 		gardener.head.rotation.x = 0.25;
 		glints.forEach((g, i) => {
 			g.rotation.y = flow.at((i / glints.length + t * 0.022) % 1, g.position);
