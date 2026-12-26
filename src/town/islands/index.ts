@@ -41,8 +41,11 @@ export interface Island {
 	signs: Hook[];
 	/** Pools of lamplight on the floor: x, z and how wide. */
 	pools: [x: number, z: number, wide: number][];
-	/** For each project or note, by its id in index.html: where its label floats, and the point to look at up close. */
-	benches: Record<string, { label: Spot; look: Spot }>;
+	/**
+	 * For each project or note, by its id in index.html: where its label floats, the point to look at up close, and
+	 * the names of the spots where a monkey stays as long as someone looks.
+	 */
+	benches: Record<string, { label: Spot; look: Spot; spots: string[] }>;
 	/** Where monkeys can walk on it, to each spot and to the bridges. */
 	trail: Trail;
 	land(parts: Parts): void;

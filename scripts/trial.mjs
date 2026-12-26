@@ -1,7 +1,7 @@
 /**
  * Tries out what the monkeys do, without drawing it, and fails when something can't work. Run with `npm run trial`.
  * Every monkey tries every spot, every way is checked for furniture, and then the islands live for two hours.
- * It takes about ten seconds.
+ * It takes about twenty seconds.
  */
 import { createServer } from 'vite';
 
@@ -18,6 +18,8 @@ const WATCHED = 300;
 /** Furthest that a head may get from one picture to the next, and longest that a monkey may be bored, in seconds. */
 const LEAP = 0.14;
 const BORED = 420;
+/** Closest that the middle of a tail may get to anything solid, and to the middle of its own head. */
+const TAIL = { gap: 0.055, head: 0.42 };
 
 const vite = await createServer({
 	server: { middlewareMode: true, hmr: false, ws: false, watch: null },
@@ -75,6 +77,13 @@ const solids = (batch) =>
 			still && Math.max(t[1], t[4], t[7]) > CLEAR.low && Math.min(t[1], t[4], t[7]) < CLEAR.high
 	);
 
+/** Everything that doesn't move in the wind, to see what a tail goes through. */
+const firm = (batch, { Box3, Triangle, Vector3 }) =>
+	triangles(batch, (_, __, still) => still).map((t) => {
+		const corners = [0, 3, 6].map((k) => new Vector3(...t.slice(k, k + 3)));
+		return Object.assign(new Triangle(...corners), { box: new Box3().setFromPoints(corners) });
+	});
+
 /** Whether two stances are the same, number by number. */
 const like = (a, b) => {
 	const flat = (s) => [
@@ -89,12 +98,15 @@ const like = (a, b) => {
 try {
 	const { islands, trails } = await load('islands/index');
 	const { Batch, ink } = await load('kit');
-	const { Troop } = await load('crowd');
+	const { tailLine, Troop } = await load('crowd');
 	const { Monkey } = await load('monkey');
 	const { placeOf, touch } = await load('life');
 	const { travellers } = await load('walkers');
-	const { Color, Vector3 } = await vite.ssrLoadModule('three');
+	const { onBridge } = await load('map');
+	const THREE = await vite.ssrLoadModule('three');
+	const { Color, Vector3 } = THREE;
 	const network = trails();
+	const walk = travellers(new Troop());
 	const doors = [];
 	const rows = [];
 
@@ -142,7 +154,21 @@ try {
 				);
 			}
 
+		// The rounds of those who come through
+		const seen = new Set();
+		for (let t = 0; t < 300; t += 0.25)
+			walk.foresee(t).forEach((p, i) => {
+				const [x, z] = [p.x - island.at.x, p.z - island.at.z];
+				const key = `${x.toFixed(1)}, ${z.toFixed(1)}`;
+				if (Math.abs(x) > 7 || seen.has(key) || onBridge(p.x, p.z, 0.5)) return;
+				seen.add(key);
+				const fine = nearest(x, z, solid) >= CLEAR.gap && nearest(x, z, water) >= DRY;
+				check(fine, `${island.name}: walker ${i + 1} touches something at ${key}`);
+			});
+
 		// The spots
+		const firmly = [...firm(parts.room, THREE), ...firm(parts.land, THREE)];
+		const feet = new Vector3(island.at.x, 0, island.at.z);
 		const monkeys = crew.spots.map((spot) => spot.who).filter(Boolean);
 		const everything = () => {
 			crew.node.updateMatrixWorld(true);
@@ -154,6 +180,43 @@ try {
 			const { name, door, tool } = spot.job;
 			doors.push(`${island.id}:${door}`);
 			const lies = tool?.node.parent;
+			// Every kind of tail, over all that it can swing here
+			const [, low, high] = spot.job.tail ?? [];
+			for (const kind of ['tailHook', 'tailCoil', 'tailWave']) {
+				const who = monkeys[0];
+				spot.take(who);
+				spot.move(20);
+				let gap = Infinity;
+				let head = Infinity;
+				const at = new Vector3(...spot.job.at);
+				const near = firmly.filter((t) => t.box.distanceToPoint(at) < 2.5);
+				for (let k = 0; k <= 6; k++) {
+					const [from, to] = [low ?? -1.2, high ?? 1.2];
+					who.tail.rotation.y = from + ((to - from) * k) / 6;
+					who.root.updateWorldMatrix(true, true);
+					const skull = who.head.localToWorld(new Vector3(0, 0.25, 0)).sub(feet);
+					// The first bit is inside the body
+					for (const p of tailLine(kind).getSpacedPoints(24).slice(5)) {
+						p.multiply(new Vector3(1, 1.25, 1.1))
+							.applyMatrix4(who.tail.matrixWorld)
+							.sub(feet);
+						head = Math.min(head, p.distanceTo(skull));
+						const close = new Vector3();
+						for (const t of near)
+							if (t.box.distanceToPoint(p) < gap)
+								gap = Math.min(gap, t.closestPointToPoint(p, close).distanceTo(p));
+					}
+				}
+				spot.leave();
+				check(
+					gap > TAIL.gap,
+					`${island.name}, ${name}: ${kind} goes ${gap.toFixed(2)} from something`
+				);
+				check(
+					head > TAIL.head,
+					`${island.name}, ${name}: ${kind} is ${head.toFixed(2)} from the head`
+				);
+			}
 			for (const who of monkeys) {
 				// Whatever it did before must not show in what it does here.
 				who.stand().place(0, 0, 0);
@@ -210,8 +273,16 @@ try {
 	console.table(rows);
 
 	// The life on each island, with the walkers coming through
-	const walk = travellers(new Troop());
 	const days = [];
+	let meet = Infinity;
+	// The longest of their rounds takes 300 seconds, and by 900 everything has come round again
+	for (let t = 0; t < 900; t += 0.5) {
+		const all = walk.foresee(t);
+		all.forEach((a, i) => {
+			for (const b of all.slice(0, i)) meet = Math.min(meet, Math.hypot(a.x - b.x, a.z - b.z));
+		});
+	}
+	check(meet > 1.6, `Two walkers get as close as ${meet.toFixed(2)}`);
 	for (const island of islands) {
 		const parts = { land: new Batch(), room: new Batch(), glow: new Batch(), water: new Batch() };
 		const crew = new Troop(island.at, 10);
@@ -281,10 +352,22 @@ try {
 			});
 			last = heads;
 		}
-		for (; t < LIFE; t += 0.2) watch(t);
+		for (; t < LIFE; t += 0.25) watch(t);
 		check(bored < BORED, `${island.name}: someone waits ${bored.toFixed(0)} seconds to get away`);
 		for (const { job } of crew.spots)
 			check(used.has(job.name), `${island.name}: nobody ever goes to ${job.name}`);
+		// While someone looks at a project, a monkey comes to it and stays
+		for (const [bench, { spots }] of Object.entries(island.benches)) {
+			life.watch(spots);
+			for (const from = t; t < from + 200; t += 0.25) {
+				watch(t);
+				const there = spots.every((name) =>
+					residents.some((one) => one.spot?.job.name === name && !one.trip)
+				);
+				check(there || t < from + 60, `${island.name}: nobody is at ${bench} at ${t.toFixed(1)}`);
+			}
+			life.watch([]);
+		}
 		days.push({
 			name: island.name,
 			monkeys: residents.length,
