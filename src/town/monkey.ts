@@ -32,6 +32,10 @@ const ANKLE = HIPS - LEG;
 const TAIL_UP = 0.37;
 /** Bend of the knees that keeps the feet clear of a stool. */
 export const KNEES_OUT = 0.55;
+/** How high the collar of a shirt is. */
+const COLLAR = 0.33;
+/** How long clothes are on a lap, as part of how long they are when standing. */
+const ON_LAP = 0.62;
 /** Where an ear grows from the side of the head. */
 const EAR = { x: 0.3, y: 0.26 };
 /** Where hair grows on the head, and where a hat sits. */
@@ -87,6 +91,8 @@ export class Monkey extends Creature {
 	ears: [Object3D, Object3D];
 	/** Holds the hair or hat, and turns where it sits on the head. */
 	private crown: Object3D;
+	/** Holds shirt and dungarees by the collar, so the hem can go up. */
+	private clothes: Object3D;
 	private shade: Object3D;
 	private hat: boolean;
 	private lids: Object3D;
@@ -107,11 +113,12 @@ export class Monkey extends Creature {
 		this.root.add(this.body);
 		this.body.position.y = HIPS;
 		// A short round body
-		if (top) this.hang('shirt', this.body, top, [1, 1, 0.88]);
+		this.clothes = this.joint(this.body, 0, COLLAR);
+		if (top) this.hang('shirt', this.clothes, top, [1, 1, 0.88], [0, -COLLAR, 0]);
 		else this.hang('torso', this.body, fur, [1.3, 0.36, 1.14], [0, -0.05, 0]);
 		this.hang('bead', this.body, bib ?? fur, [0.27, 0.13, 0.24], [0, -0.03, 0]);
 		if (bib) {
-			this.hang('waist', this.body, bib, [1, 1, 0.88]);
+			this.hang('waist', this.clothes, bib, [1, 1, 0.88], [0, -COLLAR, 0]);
 			this.hang('box', this.body, bib, [0.26, 0.15, 0.05], [0, 0.16, 0.218]);
 			for (const s of [-1, 1])
 				this.hang('box', this.body, bib, [0.05, 0.16, 0.45], [s * 0.13, 0.24, 0]);
@@ -305,6 +312,7 @@ export class Monkey extends Creature {
 
 	/** Sits with the hips at `height` above the monkey's own floor, whatever its size. */
 	sit(height = 0.4) {
+		this.lap();
 		this.body.position.y = (height * 1.16) / SIZE + 0.04;
 		for (const h of this.hips) h.rotation.x = -1.45;
 		// Feet out in front of the seat, or legs flat when there is no height for them to hang
@@ -316,6 +324,7 @@ export class Monkey extends Creature {
 
 	/** Sits on the ground with the knees up. */
 	squat() {
+		this.lap();
 		this.body.position.y = 0.155;
 		for (const s of [0, 1] as const) {
 			this.hips[s].rotation.set(-2.1, 0, (s ? 1 : -1) * 0.3);
@@ -429,6 +438,11 @@ export class Monkey extends Creature {
 	drag() {
 		for (const s of [0, 1] as const)
 			this.grab(s, s ? 0.42 : -0.42, -0.265, -0.47, [s ? 0.35 : -0.35, -0.6, 0.7]);
+	}
+
+	/** Lets the hem lie on the lap, or the legs would go through it. */
+	private lap() {
+		this.clothes.scale.set(1.04, ON_LAP, 1.04);
 	}
 
 	/** Takes away the shadow under the feet, for a monkey that isn't on the ground. */
