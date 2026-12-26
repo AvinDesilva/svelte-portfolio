@@ -14,6 +14,7 @@ import {
 	Vector3,
 	type Material
 } from 'three';
+import { bananaShape, ENDS, PEEL } from './banana';
 
 type Turn = [number, number, number];
 export type Point = [number, number, number];
@@ -153,6 +154,21 @@ export class Batch {
 			norm[q + 2] = Math.round(nz * long);
 		}
 		this.count += corners;
+		return this;
+	}
+
+	/** One banana about twice `size` long. Unturned, it lies on its back with its middle at the given spot. */
+	banana(size: number, x: number, y: number, z: number, turn?: Turn, color = PEEL) {
+		for (const part of ['peel', 'ends'] as const)
+			this.add(
+				shape(`banana ${part}`, () => bananaShape(part)),
+				part === 'peel' ? color : ENDS,
+				x,
+				y,
+				z,
+				turn,
+				new Vector3(size, size, size)
+			);
 		return this;
 	}
 

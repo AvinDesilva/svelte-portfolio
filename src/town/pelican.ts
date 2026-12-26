@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Object3D, Vector3 } from 'three';
 import { Creature, type Troop } from './crowd';
+import { smooth } from './ease';
 import { ink } from './kit';
 import { Monkey } from './monkey';
 
@@ -8,11 +9,6 @@ const ROUND = 36;
 const LANDS = 8;
 const LEAVES = 16;
 const AWAY = 24;
-
-const smooth = (t: number) => {
-	const k = Math.min(1, Math.max(0, t));
-	return k * k * (3 - 2 * k);
-};
 
 /** A pelican that flies books in to `spot`, and the monkey who takes them. */
 export function pelican(crew: Troop, spot: Vector3) {
@@ -135,25 +131,35 @@ export function pelican(crew: Troop, spot: Vector3) {
 		const bow = landed
 			? smooth((t - LANDS - 1.6) * 1.2) * (1 - smooth((t - LANDS - 3.6) * 1.4))
 			: 0;
-		neck.rotation.x = bow * 0.75 + (landed ? Math.sin(t * 1.7) * 0.05 : 0.35);
-		head.rotation.set(landed ? 0.1 : -0.25, landed && given ? Math.sin(t * 1.3) * 0.4 : 0, 0);
+		/** From 0 in the air to 1 on the dock, so that nobody jumps from one pose to the next. */
+		const here = smooth((t - LANDS + 0.4) * 1.3) * (1 - smooth((t - LEAVES) * 1.3));
+		neck.rotation.x = bow * 0.75 + 0.35 + here * (Math.sin(t * 1.7) * 0.05 - 0.35);
+		head.rotation.set(
+			here * 0.35 - 0.25,
+			here * smooth(t - LANDS - 3) * Math.sin(t * 1.3) * 0.4,
+			0
+		);
 		parcel.scale.setScalar(given ? 0.0001 : 1);
 		const holding = given && t < ROUND - 5;
 		held.scale.setScalar(holding ? 1 : 0.0001);
-		const wave = t < LANDS && t > 2;
-		if (holding) {
-			keeper.reach(0, -0.95, -0.5, 0.15);
-			keeper.reach(1, -0.95, -0.5, -0.15);
-		} else {
-			const out = landed ? smooth((t - LANDS - 1) * 1.5) : 0;
-			keeper.reach(0, -0.1 - out * 0.9, -0.3, -0.1);
-			keeper.reach(
-				1,
-				wave ? -2.7 : -0.1 - out * 0.9,
-				-0.3,
-				wave ? 0.25 + Math.sin(t * 8) * 0.3 : 0.1
-			);
+		const wave = smooth((t - 2) * 1.6) * (1 - smooth((t - LANDS + 0.6) * 1.6));
+		const hold = smooth((t - LANDS - 2.4) * 1.7) * (1 - smooth((t - ROUND + 5) * 1.5));
+		const out = here * smooth((t - LANDS - 1) * 1.5);
+		const [arm, elbow] = [0.2 - out * 1.2, -1.75 + out * 1.45];
+		keeper.reach(0, arm, elbow, -0.1);
+		keeper.reach(1, arm, elbow, 0.1);
+		if (hold || wave) {
+			keeper.keep();
+			if (hold) {
+				keeper.grab(0, -0.23, 0.04, 0.52);
+				keeper.grab(1, 0.23, 0.04, 0.52);
+			}
+			// Waves beside the ear, not through it
+			else keeper.grab(1, 0.8 + Math.sin(t * 8) * 0.08, 0.7, 0.4, [1, -0.5, 0.2]);
+			keeper.mix(hold || wave);
 		}
-		keeper.head.rotation.set(landed ? 0 : -0.25, Math.sin(t * 0.8) * 0.2, 0);
+		// Calls out while it waves
+		keeper.look(wave * 0.8, 0, Math.max(wave, here) * 0.7);
+		keeper.head.rotation.set((here - 1) * 0.25, Math.sin(time * 0.8) * 0.11, 0);
 	};
 }

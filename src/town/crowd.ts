@@ -10,6 +10,7 @@ import {
 	Frustum,
 	Group,
 	InstancedMesh,
+	LatheGeometry,
 	Material,
 	Matrix4,
 	MeshBasicMaterial,
@@ -19,17 +20,68 @@ import {
 	SphereGeometry,
 	TorusGeometry,
 	TubeGeometry,
+	Vector2,
 	Vector3,
 	type Camera
 } from 'three';
+import { bananaShape, ENDS, PEEL } from './banana';
+import { bib, shirt, sleeve, waist } from './clothes';
+import { cap, hardHat } from './hats';
+import { faceShape, mouthShape } from './face';
+
+/** Length of a monkey's upper arm, and of its lower one. */
+export const ARM = 0.44;
+
+/** End of the wavy tail: how high, and how far forward. */
+export const TUFT: [number, number] = [0.6, -0.78];
+/** A tail through these points, each given as how high and how far forward it is. */
+const tail = (parts: number, points: [number, number][]) =>
+	new TubeGeometry(
+		new CatmullRomCurve3(points.map(([y, z]) => new Vector3(0, y, z))),
+		parts,
+		0.042,
+		5
+	);
 
 const shapes = {
 	ball: () => new SphereGeometry(1, 13, 9),
 	/** A coarser ball, for small things. */
 	bead: () => new SphereGeometry(1, 8, 6),
-	dome: () => new SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI * 0.52),
+	/** A finer ball, for what is seen up close. */
+	dot: () => new SphereGeometry(1, 14, 10),
+	skull: () => new SphereGeometry(1, 26, 18),
+	face: faceShape,
+	mouth: () => mouthShape(),
+	tongue: () => mouthShape('tongue'),
+	smile: () => mouthShape('smile'),
+	/** The inside of an ear: a round rim, a hollow and a soft bump in the middle. */
+	ear: () =>
+		new LatheGeometry(
+			[
+				[1, -0.4],
+				[1, 0.1],
+				[0.94, 0.5],
+				[0.82, 0.66],
+				[0.7, 0.5],
+				[0.58, 0.12],
+				[0.44, 0],
+				[0.28, 0.16],
+				[0.12, 0.3],
+				[0, 0.32]
+			].map(([x, y]) => new Vector2(x, y)),
+			24
+		).rotateX(Math.PI / 2),
+	dome: () => new SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI * 0.52),
 	torso: () => new CylinderGeometry(0.17, 0.23, 1, 10).translate(0, 0.5, 0),
 	limb: () => new CapsuleGeometry(0.5, 1, 2, 7).translate(0, -0.5, 0),
+	shirt,
+	sleeve,
+	waist,
+	bib,
+	cap,
+	hardHat,
+	/** Half an arm, from one joint to the next, with ends as round as it is thick. */
+	arm: () => new CapsuleGeometry(0.05, ARM, 3, 8).translate(0, -ARM / 2, 0),
 	box: () => new BoxGeometry(1, 1, 1),
 	disc: () => new CylinderGeometry(1, 1, 1, 12),
 	ring: () => new TorusGeometry(1, 0.2, 5, 14),
@@ -38,24 +90,42 @@ const shapes = {
 	spark: () => new BoxGeometry(1, 1, 1),
 	/** The soft round shadow under an animal, far cheaper than a real one on every frame. */
 	shade: () => new CylinderGeometry(0.3, 0.3, 0.004, 14),
-	banana: () => new TorusGeometry(1, 0.3, 5, 7, 2.1),
-	tail: () =>
-		new TubeGeometry(
-			new CatmullRomCurve3(
-				[
-					[0, 0, 0],
-					[0, -0.16, -0.22],
-					[0, -0.08, -0.5],
-					[0, 0.2, -0.62],
-					[0, 0.44, -0.5],
-					[0, 0.44, -0.33],
-					[0, 0.32, -0.34]
-				].map((p) => new Vector3(...p))
-			),
-			16,
-			0.042,
-			5
-		)
+	banana: () => bananaShape('peel'),
+	bananaEnds: () => bananaShape('ends'),
+	/** Up and forward again at the end, like a question mark. */
+	tailHook: () =>
+		tail(16, [
+			[0, 0],
+			[-0.16, -0.25],
+			[-0.1, -0.58],
+			[0.13, -0.78],
+			[0.36, -0.74],
+			[0.41, -0.57],
+			[0.29, -0.52]
+		]),
+	/** Rolled up into a coil. */
+	tailCoil: () =>
+		tail(34, [
+			[0, 0],
+			[-0.12, -0.16],
+			[-0.11, -0.37],
+			...Array.from({ length: 13 }, (_, i): [number, number] => {
+				const [turn, out] = [0.5 + i * 0.75, 0.25 - i * 0.0155];
+				return [0.2 - Math.cos(turn) * out, -0.55 - Math.sin(turn) * out];
+			})
+		]),
+	/** A long wave that ends pointing up and away. It has a tuft at `TUFT`. */
+	tailWave: () =>
+		tail(18, [
+			[0, 0],
+			[-0.13, -0.18],
+			[-0.09, -0.42],
+			[0.08, -0.57],
+			[0.25, -0.53],
+			[0.4, -0.5],
+			[0.53, -0.61],
+			TUFT
+		])
 } satisfies Record<string, () => BufferGeometry>;
 
 export type Part = keyof typeof shapes;
@@ -155,6 +225,12 @@ export class Creature {
 		turn: Size = [0, 0, 0]
 	) {
 		this.troop.hang(part, on, color, size, at, turn);
+	}
+
+	/** Hangs a banana on a joint, about twice `size` long. Unturned, it lies on its back with its middle at `at`. */
+	banana(on: Object3D, size: number, at: Size, turn?: Size) {
+		this.hang('banana', on, PEEL, [size, size, size], at, turn);
+		this.hang('bananaEnds', on, ENDS, [size, size, size], at, turn);
 	}
 
 	place(x: number, y: number, z: number, ry = 0) {

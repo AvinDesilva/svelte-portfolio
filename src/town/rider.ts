@@ -127,8 +127,9 @@ export function createRider() {
 
 	const monkey = new Monkey(crew, { fur: '#7a4a2c', bib: ink.navy, top: ink.gold });
 	monkey.root.position.set(0, -1.32, 0.05);
-	monkey.reach(0, -0.95, -0.65, 0.35);
-	monkey.reach(1, -0.95, -0.65, -0.35);
+	monkey.work(0, -0.95, -0.65, 0.35);
+	monkey.work(1, -0.95, -0.65, -0.35);
+	monkey.look(0.9, 0, 0.5);
 
 	const ball = new Group();
 	const dice = [die(ink.paper, ink.dark), die(ink.red, ink.paper)].map((b, i) => {
@@ -199,12 +200,12 @@ export function createRider() {
 				Math.sin(t * 1.1) * 0.05 + Math.sin(t * 34) * shake * 0.05
 			);
 			bird.position.set(0, 0.74, -0.05);
-			monkey.root.rotation.x = 0.06 + Math.sin(t * 1.6) * 0.06;
+			monkey.root.rotation.x = 0.06 + Math.sin(t * 1.6) * 0.033;
 			for (const s of [0, 1] as const) {
-				monkey.hips[s].rotation.x = -0.35 + Math.sin(t * 2.2 + s * 2.6) * 0.35;
-				monkey.knees[s].rotation.x = 0.6 + Math.sin(t * 2.2 + s * 2.6 + 1) * 0.3;
+				monkey.hips[s].rotation.x = -0.35 + Math.sin(t * 2.2 + s * 2.6) * 0.2;
+				monkey.knees[s].rotation.x = 0.6 + Math.sin(t * 2.2 + s * 2.6 + 1) * 0.17;
 			}
-			monkey.head.rotation.set(0.12, Math.sin(t * 0.8) * 0.25, 0);
+			monkey.head.rotation.set(0.12, Math.sin(t * 0.8) * 0.14, 0);
 			crowd.update(t, 1, camera);
 
 			ball.position.set(0, -0.54, 0.74).applyEuler(flock.rotation).add(flock.position);
