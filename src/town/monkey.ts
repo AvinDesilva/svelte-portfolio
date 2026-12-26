@@ -33,7 +33,11 @@ const HIPS = 0.38;
 const LEG = 0.3;
 const ANKLE = HIPS - LEG;
 /** Turns the tail up, to keep it off the ground when sitting low. */
-const TAIL_UP = 0.37;
+const TAIL_UP = 0.5;
+/** How far the tail may swing to each side when nothing is in its way. */
+const ASIDE: [number, number] = [-1.4, 1.4];
+/** How far it sways by itself. */
+const SWAY = 0.25;
 /** Bend of the knees that keeps the feet clear of a stool. */
 export const KNEES_OUT = 0.55;
 /** How high the collar of a shirt is. */
@@ -128,6 +132,8 @@ export class Monkey extends Creature {
 	/** Where the tail and the ears should go to be out of someone's way, and how far they have got. */
 	private dodging = { tail: 0, ears: [0, 0] };
 	private swung = 0;
+	/** How far the tail may swing to each side here. */
+	private range = ASIDE;
 	private folded = [0, 0];
 
 	constructor(troop: Troop, look: Look) {
@@ -259,11 +265,14 @@ export class Monkey extends Creature {
 		this.look();
 		this.idle = (t, i) => {
 			const near = 1 - Math.exp(-Math.max(0, Math.min(0.1, t - this.then)) * 5);
-			this.swung += (this.dodging.tail - this.swung) * near;
+			const [low, high] = this.range;
+			const still = Math.min(SWAY, (high - low) / 2);
+			const aside = Math.max(low + still, Math.min(high - still, this.dodging.tail));
+			this.swung += (aside - this.swung) * near;
 			for (const k of [0, 1] as const)
 				this.folded[k] += (this.dodging.ears[k] - this.folded[k]) * near;
 			this.tail.rotation.y =
-				this.swung + Math.sin(t * 1.6 + i * 1.7) * 0.25 * (1 - Math.abs(this.swung) * 0.6);
+				this.swung + Math.sin(t * 1.6 + i * 1.7) * still * (1 - Math.abs(this.swung) * 0.6);
 			// A blink every few seconds, each monkey in its own time
 			const blink = 1 - Math.abs(((t + i * 1.44) % (3.7 + (i % 4) * 0.6)) - 0.1) / 0.1;
 			this.shut(Math.max(this.drowsy, blink));
@@ -386,6 +395,13 @@ export class Monkey extends Creature {
 		this.dodging.ears = ears;
 	}
 
+	/** Holds the tail `up` higher and swings it only between two angles, to keep it off what stands around. */
+	curl(up: number, low = ASIDE[0], high = ASIDE[1]) {
+		this.tail.rotation.x += up;
+		this.range = [low, high];
+		return this;
+	}
+
 	/** Stands still with nothing to do, whatever it did before. */
 	stand() {
 		for (const o of this.turning()) o.rotation.set(0, 0, 0);
@@ -393,6 +409,7 @@ export class Monkey extends Creature {
 		this.body.position.set(0, HIPS, 0);
 		this.clothes.scale.setScalar(1);
 		this.tail.rotation.x = 0;
+		this.range = ASIDE;
 		this.rest();
 		return this.look();
 	}

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { Troop } from './crowd';
 import { smooth } from './ease';
+import { lasts, shuffled, turning, walked, wrap } from './gait';
 import { seeded } from './kit';
 import { floorAt } from './map';
 import { PACE, SIZE, type Monkey, type Stance } from './monkey';
@@ -15,11 +16,8 @@ export interface Place {
 /** Everyone who walks a fixed round, at any time to come. Seen from the middle of the world. */
 export type Foresee = (t: number) => Place[];
 
-/** How fast monkeys walk and turn, for each second. */
+/** How fast monkeys walk, for each second. */
 const SPEED = 0.62;
-const TURN = 2.7;
-/** Seconds to walk up to full speed, and to slow down again. */
-const RAMP = 0.4;
 /** Seconds to get on a seat or off it, and to start or stop a job that is done standing. */
 const HOP = 0.75;
 /** Seconds between two decisions. They come at fixed times, so the same start always leads to the same day. */
@@ -39,7 +37,9 @@ const ANSWERED = 3.25;
 /** Seconds after which someone who finds no way looks at every spot, and at longer ways. */
 const STUCK = 15;
 /** Seconds after which a visitor stops waiting for a spot. */
-const PATIENCE = 20;
+const PATIENCE = 10;
+/** Seconds that someone stands between others who are in the way before they make room. */
+const CROWDED = 2;
 /** Corners sharper than this are not walked round. */
 const SHARP = 2;
 /** The corners of a way are rounded from this far. */
@@ -52,11 +52,12 @@ const ROUND = 0.32;
 const APART = 0.92;
 /** The same for a walker from another island, who doesn't look out for anyone here. */
 const WIDE = 1.25;
+/** How a tail is carried on the way: up and close behind, so it brushes along nothing. */
+const CARRY: [up: number, low: number, high: number] = [0.6, -0.12, 0.12];
 const TAIL = { long: 1.15, room: 0.62 };
 
 const length = (way: Vector3[]) =>
 	way.reduce((sum, p, i) => sum + (i ? p.distanceTo(way[i - 1]) : 0), 0);
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Whether two monkeys touch. `tails` counts the tail that each drags behind itself. */
 export function touch(a: Place, b: Place, tails = false, apart = APART) {
@@ -117,8 +118,7 @@ class Trip {
 		const turnTo = (at: { x: number; z: number }, to: number) => {
 			const turn = wrap(to - facing);
 			if (Math.abs(turn) > 0.01) {
-				const long = Math.abs(turn) / TURN + 0.25;
-				const steps = Math.max(1, Math.round((long * 6.5) / Math.PI)) * Math.PI;
+				const { long, steps } = turning(turn);
 				this.legs.push({ from: clock, long, at: { ...at, facing }, turn, phase, steps });
 				clock += long;
 				phase += steps;
@@ -134,7 +134,7 @@ class Trip {
 			const path = this.round(way.slice(i, last + 1));
 			const whole = path.far[path.far.length - 1];
 			const steps = whole / this.pace;
-			const long = whole / SPEED + Math.min(RAMP, whole / SPEED);
+			const long = lasts(whole, SPEED);
 			this.legs.push({ from: clock, long, path, at: { ...way[i], facing }, turn: 0, phase, steps });
 			clock += long;
 			phase += steps;
@@ -192,13 +192,11 @@ class Trip {
 			to.z = at.z;
 			to.facing = at.facing + turn * k;
 			to.phase = leg.phase + leg.steps * k;
-			to.effort = Math.min(1, time / 0.2, (long - time) / 0.2) * 0.8;
+			to.effort = shuffled(time, long);
 			return to;
 		}
 		const whole = path.far[path.far.length - 1];
-		const ramp = Math.min(RAMP, whole / SPEED);
-		const part = (s: number) => (s < ramp ? (SPEED * s * s) / ramp / 2 : SPEED * (s - ramp / 2));
-		const gone = time < long - ramp ? part(time) : whole - part(long - time);
+		const { gone, effort } = walked(time, whole, SPEED);
 		let i = 1;
 		while (i < path.far.length - 1 && path.far[i] < gone) i++;
 		const step = path.far[i] - path.far[i - 1] || 1;
@@ -214,7 +212,7 @@ class Trip {
 		const share = Math.max(0, 1 - Math.min(k, 1 - k) / reach) / 2;
 		to.facing = here + wrap(way(near) - here) * share;
 		to.phase = leg.phase + gone / this.pace;
-		to.effort = Math.min(1, time / ramp, (long - time) / ramp);
+		to.effort = effort;
 		return to;
 	}
 }
@@ -296,6 +294,7 @@ class Resident {
 			this.from = null;
 			trip.at(t, now);
 			who.stride(now.phase!);
+			who.curl(...CARRY);
 			who.swing(0, now.phase!);
 			who.swing(1, now.phase!);
 			who.head.rotation.x = -0.06;
@@ -306,7 +305,10 @@ class Resident {
 		}
 		if (!this.wants) return;
 		const { x, z, facing } = this.stays;
-		who.stand().place(x, floorAt(x, z), z, facing);
+		who
+			.stand()
+			.curl(...CARRY)
+			.place(x, floorAt(x, z), z, facing);
 		const since = t - this.asked;
 		// Waves once the other one looks
 		const wave = smooth((since - 0.6) * 2.5) * (1 - smooth((since - ANSWER + 0.4) * 2.5));
@@ -389,6 +391,8 @@ export class Life {
 	private trails: Trails;
 	/** The walkers from other islands. */
 	private passers: Foresee = () => [];
+	/** The names of spots that a visitor of the page looks at up close. Someone always stays there. */
+	private watched: string[] = [];
 	private rand: () => number;
 	private beat = Math.ceil(FIRST / BEAT);
 	private turn = 0;
@@ -421,6 +425,11 @@ export class Life {
 		return this;
 	}
 
+	/** Keeps someone at the spots with these names, and brings someone there if nobody is. */
+	watch(spots: string[]) {
+		this.watched = spots;
+	}
+
 	/** Decides everything up to time `t`. */
 	think(t: number) {
 		for (; this.beat * BEAT <= t; this.beat++) this.decide(this.beat * BEAT);
@@ -436,10 +445,20 @@ export class Life {
 			else if (trip && t >= trip.end) this.arrive(one, trip, t);
 			if (one.guest?.no && t > one.guest.from + ANSWERED) one.guest = null;
 		}
-		for (const one of residents) if (one.wants && !one.trip) this.wait(one, t);
+		for (const one of residents) {
+			if (one.trip || one.spot) continue;
+			if (one.wants) this.wait(one, t);
+			else if (t - one.until > CROWDED) this.crowd(one, t);
+		}
+		if (this.watched.length) this.staff(t);
 		// Only a few of them look for a way at one time, and everyone gets a turn.
-		for (let i = 0, tries = 0; i < residents.length && tries < 2; i++) {
-			const one = residents[(this.turn + i) % residents.length];
+		const turns = residents.map((_, i) => residents[(this.turn + i) % residents.length]);
+		// Those who stand around or are waited for go first
+		const urgent = (one: Resident) => +(!one.spot || !!one.guest);
+		turns.sort((a, b) => urgent(b) - urgent(a));
+		let tries = 0;
+		for (const one of turns) {
+			if (tries === 2) break;
 			if (one.trip) continue;
 			if (!one.wants && t >= one.until) {
 				tries++;
@@ -447,6 +466,39 @@ export class Life {
 			}
 		}
 		this.turn++;
+	}
+
+	/** Gets those around someone who can't get past them to move on. */
+	private crowd(one: Resident, t: number) {
+		for (const o of this.residents) {
+			const near = Math.hypot(o.stays.x - one.stays.x, o.stays.z - one.stays.z) < 2.2;
+			// Whoever is about to be asked stays for that
+			const asked = o.spot && this.at(o.spot).some((other) => other !== o && other !== one);
+			if (o.spot && !o.trip && near && !asked) o.until = Math.min(o.until, t);
+		}
+	}
+
+	/** Sees to it that someone is at each spot that is looked at. */
+	private staff(t: number) {
+		const { residents, troop } = this;
+		const kept = (one: Resident) =>
+			this.watched.includes((one.next?.spot ?? one.spot)?.job.name ?? '');
+		for (const one of residents) if (kept(one)) one.until = Math.max(one.until, t + 5);
+		const empty = troop.spots.find(
+			(spot) =>
+				this.watched.includes(spot.job.name) &&
+				!residents.some((one) => (one.next ? one.next.spot : one.spot) === spot)
+		);
+		if (!empty) return;
+		const goal = placeOf(empty);
+		const far = ({ stays }: Resident) => Math.hypot(stays.x - goal.x, stays.z - goal.z);
+		const free = residents
+			.filter((one) => !one.trip && !one.wants && !one.guest && !kept(one))
+			.sort((a, b) => far(a) - far(b));
+		// One after another, as it takes a moment to look for a way
+		const one = free[this.turn % Math.max(1, Math.min(4, free.length))];
+		const trip = one && this.plan(one, t, goal, empty);
+		if (trip) this.go(one, trip, empty, null);
 	}
 
 	private arrive(one: Resident, trip: Trip, t: number) {
@@ -490,10 +542,10 @@ export class Life {
 			.filter((spot) => spot !== one.spot)
 			.map((spot) => ({ spot, wish: this.wish(one, spot) }))
 			.sort((a, b) => b.wish - a.wish)
-			// Whoever finds no way for long looks at everything there is
-			.slice(0, t - one.until > STUCK ? Infinity : 5);
+			// Whoever stands around, is waited for or finds no way for long looks at everything there is
+			.slice(0, !one.spot || one.guest || t - one.until > STUCK ? Infinity : 5);
 		for (const { spot } of choices) {
-			const there = this.at(spot);
+			const there = this.at(spot).filter((o) => o !== one);
 			if (!there.length) {
 				// Leaves its place so that whoever asked can get there
 				if (one.guest && !this.follows(one.guest.who, one.spot!, one, spot)) continue;
@@ -513,18 +565,24 @@ export class Life {
 		const goal = { x, z, facing: Math.atan2(seat.x - x, seat.z - z) };
 		const trip = this.plan(one, t, goal, null);
 		if (!trip) return false;
-		// The other one has to get out while this one stands there
-		const [before, stays] = [one.trip, one.stays];
-		one.trip = null;
+		// The other one has to get out while this one stands there, and this one too if the answer is no
+		const [before, stays, from] = [one.trip, one.stays, one.spot];
+		one.trip = one.spot = null;
 		one.stays = goal;
-		const out = this.troop.spots.some(
-			(to) =>
-				!this.at(to).length &&
-				this.follows(one, spot, other, to) &&
-				this.plan(other, trip.end + ANSWERED, placeOf(to), to)
+		const back = this.troop.spots.some(
+			(to) => !this.at(to).length && this.plan(one, trip.end + ANSWERED, placeOf(to), to)
 		);
+		const out =
+			back &&
+			this.troop.spots.some(
+				(to) =>
+					!this.at(to).length &&
+					this.follows(one, spot, other, to) &&
+					this.plan(other, trip.end + ANSWERED, placeOf(to), to)
+			);
 		one.trip = before;
 		one.stays = stays;
+		one.spot = from;
 		if (!out) return false;
 		// Whoever is there stays until it is asked
 		other.until = Math.max(other.until, trip.end + ANSWERED + 0.5);
@@ -548,7 +606,8 @@ export class Life {
 		const other = this.residents.find((o) => o !== one && o.spot === spot);
 		if (other && !other.trip) {
 			if (!long) {
-				other.guest = { from: t, who: one, at: one.stays, no: this.rand() < 0.2 };
+				const no = this.rand() < 0.2 || this.watched.includes(spot.job.name);
+				other.guest = { from: t, who: one, at: one.stays, no };
 				one.until = t;
 			}
 			const no = other.guest?.no;
@@ -558,7 +617,10 @@ export class Life {
 				if (no) one.until = t;
 			}
 		}
-		if (one.refused && long >= ANSWERED) return this.leave(one, t);
+		if (one.refused && long >= ANSWERED) {
+			if (long > ANSWERED + CROWDED) this.crowd(one, t);
+			return this.leave(one, t);
+		}
 		if (!other) {
 			const trip = this.plan(one, t, placeOf(spot), spot);
 			if (trip) return this.go(one, trip, spot, null);
@@ -596,7 +658,7 @@ export class Life {
 		);
 	}
 
-	/** The way past everyone who stays where they are. Without `far` it may not be much longer than usual. */
+	/** The way past everyone who stays where they are. It may be a bit longer than usual, or up to twice as long if `far`. */
 	private way(one: Resident, from: string, to: string, far = false) {
 		const { residents, trails } = this;
 		const parked = residents.filter((o) => o !== one && !o.trip).map((o) => o.stays);
@@ -619,7 +681,8 @@ export class Life {
 			const turn = Math.atan2(r.x - q.x, r.z - q.z) - Math.atan2(q.x - p.x, q.z - p.z);
 			if (Math.abs(wrap(turn)) > SHARP) return null;
 		}
-		return far || length(way) < this.long(from, to) * 1.3 + 0.3 ? way : null;
+		const most = far ? 2 : 1.3;
+		return length(way) < this.long(from, to) * most + 0.3 ? way : null;
 	}
 
 	/** Whether this place is taken by someone who never moves. */
@@ -635,7 +698,7 @@ export class Life {
 		const from = one.spot ? `:${one.spot.job.door}` : this.nearest(origin);
 		const to = spot ? `:${spot.job.door}` : this.nearest(goal);
 		// Nobody goes a long way round someone, unless there has been no other way for a while
-		const way = this.way(one, from, to, now - one.until > STUCK);
+		const way = this.way(one, from, to, now - one.until > (one.spot ? STUCK : 3));
 		if (!way) return null;
 		const here: Place = { x: 0, z: 0, facing: 0 };
 		const there: Place = { x: 0, z: 0, facing: 0 };

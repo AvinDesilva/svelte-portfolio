@@ -131,6 +131,8 @@ export interface Job {
 	/** What it is good for. */
 	fills: Need;
 	tool?: Tool;
+	/** How much higher the tail is held, and between which angles it may swing, where furniture is close behind. */
+	tail?: [up: number, low?: number, high?: number];
 	/** Sits down and puts on an expression: whatever stays the same all the time. */
 	settle?: (who: Monkey) => void;
 	/** One moment of the work. It may change only the monkey and the tool. */
@@ -174,9 +176,10 @@ export class Spot {
 	}
 
 	private start(who: Monkey) {
-		const { at, facing, settle } = this.job;
+		const { at, facing, settle, tail } = this.job;
 		who.stand().place(...at, facing);
 		settle?.(who);
+		if (tail) who.curl(...tail);
 	}
 
 	/** `lit` goes from 0 to 1 once everything has risen. */

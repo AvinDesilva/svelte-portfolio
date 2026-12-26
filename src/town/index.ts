@@ -23,6 +23,7 @@ import { createControls } from './controls';
 import { Crowd, Troop } from './crowd';
 import { islands, level, overview, upright, type Island, type Parts, type View } from './islands';
 import { landing } from './islands/library';
+import type { Life } from './life';
 import { Batch, clamp, ink } from './kit';
 import { rim, ropeBridge, strays } from './land';
 import { LAMP, canClear, createLooks } from './looks';
@@ -269,6 +270,8 @@ export async function createTown(o: Options) {
 	/** The clouds rise first, and everything else out of them. */
 	const bed = riser(0, 1.5);
 
+	/** What goes on on each island, and the projects there. */
+	const lives: { life?: Life; benches: Island['benches'] }[] = [];
 	/** Invisible boxes that take the clicks, over each room and its signs. */
 	const targets: Object3D[] = [];
 	const untouched = new MeshBasicMaterial({ visible: false });
@@ -284,6 +287,7 @@ export async function createTown(o: Options) {
 		const crew = crowd.add(new Troop(island.at, 10));
 		const live = island.furnish(parts, crew);
 		const flicker = fireflies(crew, i);
+		lives.push({ life: crew.life, benches: island.benches });
 		crew.act = (t, lit) => {
 			live(t, lit);
 			flicker(t, lit);
@@ -703,6 +707,7 @@ export async function createTown(o: Options) {
 		go(to: string, id: string | null = null) {
 			place = islands.find((one) => one.id === to) ?? null;
 			item = id;
+			for (const { life, benches } of lives) life?.watch(benches[id ?? '']?.spots ?? []);
 			settleView();
 			measure();
 			wake(1800);
