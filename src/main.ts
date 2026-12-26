@@ -1,6 +1,7 @@
 import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
 import { gallery } from './gallery';
+import { steer } from './steer';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const root = document.documentElement;
@@ -72,6 +73,8 @@ async function open() {
 		$('#mood').textContent = mood.name;
 	}
 	$('#dice').addEventListener('click', rollDice);
+
+	steer(town);
 
 	let first = true;
 	let before: HTMLElement | null = null;

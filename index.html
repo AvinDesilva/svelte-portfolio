@@ -219,6 +219,45 @@
 			</section>
 		</main>
 
+		<div id="steer" role="group" aria-label="Move the view">
+			<button type="button" data-do="turn-left" aria-label="Rotate left" title="Rotate left">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v5h5M5.6 9A8 8 0 1 1 4 14" /></svg>
+			</button>
+			<button type="button" data-do="up" aria-label="Move up" title="Move up">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6" /></svg>
+			</button>
+			<button type="button" data-do="turn-right" aria-label="Rotate right" title="Rotate right">
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M19 4v5h-5M18.4 9A8 8 0 1 0 20 14" />
+				</svg>
+			</button>
+			<button type="button" data-do="left" aria-label="Move left" title="Move left">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" /></svg>
+			</button>
+			<button
+				type="button"
+				data-do="reset"
+				aria-label="Recenter and reset zoom"
+				title="Recenter and reset zoom"
+			>
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M12 3v4M12 17v4M3 12h4M17 12h4M12 10.8v2.4M10.8 12h2.4" />
+				</svg>
+			</button>
+			<button type="button" data-do="right" aria-label="Move right" title="Move right">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6" /></svg>
+			</button>
+			<button type="button" data-do="out" aria-label="Zoom out" title="Zoom out">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+			</button>
+			<button type="button" data-do="down" aria-label="Move down" title="Move down">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6" /></svg>
+			</button>
+			<button type="button" data-do="in" aria-label="Zoom in" title="Zoom in">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+			</button>
+			<button id="flat" type="button">Flat view</button>
+		</div>
 		<button id="dice" type="button"><span>Roll the dice</span></button>
 		<p id="mood" role="status"></p>
 

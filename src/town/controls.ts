@@ -144,6 +144,18 @@ export function createControls(o: Options) {
 			hand.turn += glide * dt;
 			glide *= Math.exp(-dt * 3.2);
 		},
+		/** Moves the view by this many pixels. */
+		move(x: number, y: number) {
+			hand.x += x;
+			hand.y += y;
+			keepNear();
+		},
+		/** Zooms on what is in the middle of the view. */
+		zoom(by: number) {
+			const { cx, cy } = o.middle();
+			const box = canvas.getBoundingClientRect();
+			zoomAt(box.left + cx - hand.x, box.top + cy - hand.y, by);
+		},
 		reset() {
 			glide = 0;
 			Object.assign(hand, { turn: 0, tilt: 0, zoom: 1, x: 0, y: 0 });

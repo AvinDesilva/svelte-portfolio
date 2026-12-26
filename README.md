@@ -15,6 +15,7 @@ npm run budget   # weigh the islands and animals
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `index.html`                                                               | All the words: the heading, each project and the library. It reads as a plain page without 3D. |
 | `src/main.ts`                                                              | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
+| `src/steer.ts`                                                             | The see-through buttons that move, turn, zoom and recenter the islands, and the flat view.     |
 | `src/gallery.ts`                                                           | Plays each project's clips and opens its pictures large.                                       |
 | `src/town/islands/`                                                        | One file for each island, and the list of all of them in `index.ts`.                           |
 | `src/town/map.ts`                                                          | Where the islands, bridges and shared walking rounds are.                                      |
@@ -55,7 +56,7 @@ so the page still answers while it opens. Nothing moves by itself when the visit
 1. Give it a place in `places` in `src/town/map.ts`, about 22 from its neighbours, and a bridge in `bridges`. To send
    the shared walkers there, lead `rounds` over the bridge.
 2. Copy `src/town/islands/workshop.ts`, change what is on it, and add it to the list in `src/town/islands/index.ts`.
-   Widen `overview` and `upright` there until all islands fit.
+   Widen `overview`, `upright` and `level` there until all islands fit.
 3. Add a `<section>` with the same id to `<main>` in `index.html`, and a link to it in the `<nav>`.
 4. Run `npm run budget`.
 
