@@ -524,11 +524,17 @@ export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 	);
 	const turn = r() * 6;
 	const n = sprout ? 5 : 7 + Math.floor(r() * 2);
+	// The bananas hang on the side first seen, and the leaves part around them.
+	const a = Math.PI / 4 + between(r, -0.5, 0.5);
+	const part = (to: number) => {
+		const off = Math.atan2(Math.sin(to - a), Math.cos(to - a));
+		return sprout ? to : a + Math.sign(off) * (0.75 + Math.abs(off) * (1 - 0.75 / Math.PI));
+	};
 	for (let i = 0; i < n; i++) {
 		const age = (i + 0.5) / n;
 		g.blade(
 			top,
-			turn + i * 2.4 + between(r, -0.2, 0.2),
+			part(turn + i * 2.4 + between(r, -0.2, 0.2)),
 			{
 				long: between(r, 1.05, 1.4),
 				lift: 1.2 - age * 0.8,
@@ -554,19 +560,18 @@ export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 			b.add(g.done(bend), null);
 			if (sprout) return;
 			b.swaying(bend(0.9), () => {
-				const a = turn + 0.6;
 				const p = (out: number, high: number) => around(a, out, high).add(top).toArray();
-				b.rod(p(0, 0), p(0.26, 0.02), 0.022, '#7a9a45', 4);
-				b.rod(p(0.26, 0.02), p(0.32, -0.5), 0.02, '#7a9a45', 4);
+				b.rod(p(0, 0), p(0.34, 0.02), 0.022, '#7a9a45', 4);
+				b.rod(p(0.34, 0.02), p(0.4, -0.5), 0.02, '#7a9a45', 4);
 				// Hanging by their stalks, each clear of the next
 				for (let i = 0; i < 3; i++) {
 					const way = a + (i - 1) * 1.9;
-					const spot = around(way, 0.075, -0.24)
-						.add(around(a, 0.29, 0))
+					const spot = around(way, 0.09, -0.24)
+						.add(around(a, 0.37, 0))
 						.add(top);
-					b.banana(0.15, spot.x, spot.y, spot.z, [0, way - 1.57, -1.35]);
+					b.banana(0.19, spot.x, spot.y, spot.z, [0, way - 1.57, -1.35]);
 				}
-				b.cyl(0.055, 0.005, 0.17, '#7b2b57', ...(p(0.33, -0.66) as [number, number, number]), 6);
+				b.cyl(0.055, 0.005, 0.17, '#7b2b57', ...(p(0.41, -0.66) as [number, number, number]), 6);
 			});
 		},
 		s * SIZE.plant
