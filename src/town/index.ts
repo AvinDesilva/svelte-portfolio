@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { createControls } from './controls';
 import { Crowd, Troop } from './crowd';
-import { islands, overview, upright, type Island, type Parts, type View } from './islands';
+import { islands, level, overview, upright, type Island, type Parts, type View } from './islands';
 import { landing } from './islands/library';
 import { Batch, clamp, ink } from './kit';
 import { rim, ropeBridge, strays } from './land';
@@ -63,11 +63,23 @@ export interface Options {
 	/** An island was picked, by its id. */
 	onPick: (island: string) => void;
 	onHover: (island: string | null) => void;
+	/** The view became level, or tilted again: by its button or by a drag. */
+	onFlat: (flat: boolean) => void;
 	/** Called once, when everything has risen into place. */
 	onRisen: () => void;
 }
 
 const TILT = Math.atan(Math.SQRT1_2);
+/** The clouds are a flat layer, which can't be seen from straight aside. They are never drawn from lower than this. */
+const CLOUD_TILT = 0.39;
+/** The last bit of tilt is skipped, so a drag comes to rest exactly level and a sideways swipe stays there. */
+const SKIP = 0.12;
+const tiltBy = (hand: number) => {
+	const tilt = TILT + hand;
+	return tilt > TILT ? tilt : (Math.max(0, tilt - SKIP) * TILT) / (TILT - SKIP);
+};
+/** Turns an island's front to the camera, instead of its corner. */
+const FRONT = -Math.PI / 4;
 /** Seconds until everything stands in its place after the page opens. */
 const RISEN = 4;
 /** From 0 to 1, going a little too far before it settles. */
@@ -336,9 +348,13 @@ export async function createTown(o: Options) {
 	};
 
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 200);
+	/** Looks at the same spot as `camera`, for the clouds. */
+	const above = camera.clone();
 	const eye = { x: 0, y: 0, z: 0, scale: 1, cx: 0, cy: 0, turn: 0, tilt: TILT };
 	/** The island being visited, if any. */
 	let place: Island | null = null;
+	/** Whether everything is seen from straight aside, without any tilt. */
+	let flat = false;
 	/** The project being looked at up close, if any. */
 	let item: string | null = null;
 	/** The balloon boat shrinks away while an island is open, so it never floats in front of a close look. */
@@ -363,26 +379,28 @@ export async function createTown(o: Options) {
 		const i = margins;
 		const w = width - i.left - i.right;
 		const h = height - i.top - i.bottom;
-		const view = (item && closeUps[item]) || (place ? viewOf(place) : w < h ? upright : overview);
+		const all = flat ? level : w < h ? upright : overview;
+		const view = (item && closeUps[item]) || (place ? viewOf(place) : all);
 		return {
 			x: view.at.x,
-			y: view.at.y,
+			// From straight aside a bench is all above its floor, and the island's sign hangs right below.
+			y: view.at.y + (flat && item ? 0.8 : 0),
 			z: view.at.z,
 			scale: Math.min(w / view.w, h / view.h) * hand.zoom,
 			cx: i.left + w / 2 + hand.x,
 			cy: i.top + h / 2 + hand.y,
-			turn: view.turn + hand.turn,
-			tilt: TILT + hand.tilt
+			turn: (flat && place ? FRONT : view.turn) + hand.turn,
+			tilt: tiltBy(hand.tilt)
 		};
 	};
 
-	const aim = () => {
+	const aim = (camera: OrthographicCamera, tilt: number) => {
 		const a = Math.PI / 4 + eye.turn;
-		const flat = Math.cos(eye.tilt) * 70;
+		const out = Math.cos(tilt) * 70;
 		camera.position.set(
-			eye.x + Math.sin(a) * flat,
-			eye.y + Math.sin(eye.tilt) * 70,
-			eye.z + Math.cos(a) * flat
+			eye.x + Math.sin(a) * out,
+			eye.y + Math.sin(tilt) * 70,
+			eye.z + Math.cos(a) * out
 		);
 		camera.lookAt(eye.x, eye.y, eye.z);
 		camera.left = -eye.cx / eye.scale;
@@ -433,7 +451,8 @@ export async function createTown(o: Options) {
 		const to = goal();
 		for (const key of Object.keys(eye) as (keyof typeof eye)[])
 			eye[key] += (to[key] - eye[key]) * (key === 'turn' ? held : controls.touched ? 1 : blend);
-		aim();
+		aim(camera, eye.tilt);
+		aim(above, Math.max(eye.tilt, CLOUD_TILT));
 		boat += ((place ? 0 : 1) - boat) * blend;
 		paint(snap ? 1 : 1 - Math.exp(-dt * 3));
 		if (rise < RISEN) {
@@ -454,7 +473,7 @@ export async function createTown(o: Options) {
 		const { glow, pointer: spot } = veil.uniforms;
 		glow.value += ((shine.on ? 1 : 0) - glow.value) * blend;
 		spot.value.lerp(shine.at, blend);
-		veil.draw(renderer, camera, clock, bed.position.y);
+		veil.draw(renderer, above, clock, bed.position.y);
 		renderer.setViewport(0, 0, width, height);
 		renderer.setScissorTest(false);
 		renderer.clear();
@@ -565,6 +584,26 @@ export async function createTown(o: Options) {
 			const id = hit(e);
 			if (id && id !== place?.id) o.onPick(id);
 		},
+		tilts: [-TILT, 0.55],
+		onLetGo() {
+			const on = tiltBy(hand.tilt) < 0.1;
+			// All the way down, however little was missing
+			if (on) hand.tilt = -TILT;
+			if (on === flat) return;
+			const before = goal().turn;
+			setFlat(on);
+			hand.turn += before - goal().turn;
+			// It comes to rest facing you, because at an angle the islands hide each other or run off the screen.
+			if (!place) {
+				// Whichever of front and back is nearer
+				hand.turn = Math.round(hand.turn / Math.PI) * Math.PI;
+				controls.halt();
+			} else if (on) {
+				// The nearest of its four sides. From the corner it is first shown at, that is the front.
+				hand.turn = Math.ceil(hand.turn / (Math.PI / 2) - 0.6) * (Math.PI / 2);
+				controls.halt();
+			}
+		},
 		onHover(e) {
 			hover(e && hit(e));
 			shine.on = !!e;
@@ -593,15 +632,46 @@ export async function createTown(o: Options) {
 	}
 	start();
 
+	const setFlat = (on: boolean) => {
+		flat = on;
+		// From the side there is no floor to tap, so what stands on it has to take the tap.
+		for (const target of targets) target.scale.y = on ? 1.8 : 1;
+		o.onFlat(on);
+	};
+	/** Undoes what was changed by hand, and comes back the short way round. */
+	const settleView = () => {
+		controls.reset();
+		if (flat) hand.tilt = -TILT;
+		eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+	};
+
 	return {
 		/** Moves the camera to an island, or to one project on it. Any other id shows them all. */
 		go(to: string, id: string | null = null) {
 			place = islands.find((one) => one.id === to) ?? null;
 			item = id;
-			controls.reset();
-			// Come back the short way round.
-			eye.turn = ((((eye.turn + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+			settleView();
 			measure();
+			wake(1800);
+		},
+		/** Back to how this place is first shown: centered, not turned and at its own size. */
+		recenter() {
+			settleView();
+			wake(1800);
+		},
+		/** Moves the view by this many pixels. */
+		move(x: number, y: number) {
+			controls.move(x, y);
+			wake();
+		},
+		zoom(by: number) {
+			controls.zoom(by);
+			wake();
+		},
+		/** Shows everything from straight aside, or tilted again. */
+		flatten() {
+			setFlat(!flat);
+			settleView();
 			wake(1800);
 		},
 		hover,
@@ -611,7 +681,7 @@ export async function createTown(o: Options) {
 			wake(2500);
 			return moods[mood];
 		},
-		/** Turns the islands by hand, for the arrow keys. */
+		/** Turns the islands by hand, for the arrow keys and buttons. */
 		spin(by: number) {
 			hand.turn += by;
 			wake();
