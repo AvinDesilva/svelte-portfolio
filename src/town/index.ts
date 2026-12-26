@@ -938,6 +938,11 @@ export function createTown(o: Options) {
 			wake();
 		},
 		benches,
+		/** Stops drawing while something covers the islands. */
+		rest(covered: boolean) {
+			if (covered) stop();
+			else start();
+		},
 		/** For tests and pictures: stops the loop and draws one exact moment, turned or still rising. */
 		still(at: number, turn = 0, risen = RISEN) {
 			stop();

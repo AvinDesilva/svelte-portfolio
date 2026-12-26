@@ -49,7 +49,7 @@
 					</li>
 					<li>
 						<a href="#tup-calculator"
-							><img src="./src/assets/tup-calculator.webp" width="1440" height="900" alt="" /><span
+							><img src="./src/assets/tup-answer.webp" width="900" height="640" alt="" /><span
 								><strong>TUP Calculator</strong> Shows how many years a growth stock takes to earn
 								back its price.</span
 							></a
@@ -68,13 +68,67 @@
 						<a href="https://rotomreview.app">Open Battle Review</a>
 						<a href="https://github.com/AvinDesilva/pokemon-ai-agent">See the code</a>
 					</p>
-					<img
-						src="./src/assets/battle-review.webp"
-						width="1440"
-						height="900"
-						loading="lazy"
-						alt="A turn from the sample game, with the board on the left and its rating on the right"
-					/>
+					<ul class="shots">
+						<li>
+							<button type="button">
+								<img
+									src="./src/assets/review-start.webp"
+									width="1300"
+									height="1401"
+									loading="lazy"
+									alt=""
+								/><span>Paste a battle log and your deck list</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<video
+									src="./src/assets/review-replay.mp4"
+									poster="./src/assets/review-replay.webp"
+									width="810"
+									height="1086"
+									muted
+									loop
+									playsinline
+									preload="none"
+								></video
+								><span>Replay the whole game, move by move</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<img
+									src="./src/assets/review-key-turns.webp"
+									width="1300"
+									height="1340"
+									loading="lazy"
+									alt=""
+								/><span>Jump to the turns that mattered most</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<img
+									src="./src/assets/review-compare.webp"
+									width="1300"
+									height="1549"
+									loading="lazy"
+									alt=""
+								/><span>Compare your move with the engine's</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<img
+									src="./src/assets/review-stats.webp"
+									width="1300"
+									height="1664"
+									loading="lazy"
+									alt=""
+								/><span>Track your record, accuracy and skills</span>
+							</button>
+						</li>
+					</ul>
 				</article>
 				<article id="tup-calculator" tabindex="-1">
 					<a class="back" href="#workshop">All projects</a>
@@ -87,13 +141,64 @@
 						<a href="https://tupcalculator.org">Open TUP Calculator</a>
 						<a href="https://github.com/AvinDesilva/tup-calculator">See the code</a>
 					</p>
-					<img
-						src="./src/assets/tup-calculator.webp"
-						width="1440"
-						height="900"
-						loading="lazy"
-						alt="A sample result of nine years until payback, beside a price chart"
-					/>
+					<ul class="shots">
+						<li>
+							<button type="button">
+								<video
+									src="./src/assets/tup-answer.mp4"
+									poster="./src/assets/tup-answer.webp"
+									width="900"
+									height="640"
+									muted
+									loop
+									playsinline
+									preload="none"
+								></video
+								><span>Years until payback, with bear, base and bull paths</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<video
+									src="./src/assets/tup-dice.mp4"
+									poster="./src/assets/tup-dice.webp"
+									width="900"
+									height="640"
+									muted
+									loop
+									playsinline
+									preload="none"
+								></video
+								><span>Roll the dice to find another stock</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<video
+									src="./src/assets/tup-health.mp4"
+									poster="./src/assets/tup-health.webp"
+									width="900"
+									height="960"
+									muted
+									loop
+									playsinline
+									preload="none"
+								></video
+								><span>Financial health, one measure at a time</span>
+							</button>
+						</li>
+						<li>
+							<button type="button">
+								<img
+									src="./src/assets/tup-backtest.webp"
+									width="900"
+									height="790"
+									loading="lazy"
+									alt=""
+								/><span>See how earlier entry prices turned out</span>
+							</button>
+						</li>
+					</ul>
 				</article>
 			</section>
 
@@ -109,6 +214,13 @@
 
 		<button id="dice" type="button"><span>Roll the dice</span></button>
 		<p id="mood" role="status"></p>
+
+		<dialog id="viewer" aria-label="Pictures and clips">
+			<div class="track" tabindex="-1"></div>
+			<button class="previous" type="button">Previous</button>
+			<button class="next" type="button">Next</button>
+			<button class="shut" type="button">Close</button>
+		</dialog>
 
 		<script type="module" src="/src/main.ts"></script>
 	</body>

@@ -14,6 +14,7 @@ npm run build    # type check, then a static site in build/
 | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `index.html`                         | All the words: the heading, each project and the library. It reads as a plain page without 3D. |
 | `src/main.ts`                        | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
+| `src/gallery.ts`                     | Plays each project's clips and opens its pictures large.                                       |
 | `src/town/index.ts`                  | Camera, light, clicks, the rise when the page opens and the drawing loop.                      |
 | `src/town/land.ts`                   | Both islands, the rope bridges, stream and jungle, and the paths the walkers take.             |
 | `src/town/sky.ts`                    | The sky's gradient and stars, the wind that moves the clouds and the boat, and the birds.      |
@@ -31,7 +32,8 @@ fewer pixels. The loop stops while the tab is hidden, and nothing moves by itsel
 
 ## Adding a project
 
-1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above.
+1. Add an `<article id="my-project">` to the workshop in `index.html`, and a link to it in the `.list` above. Its pictures
+   and silent MP4 clips go in `.shots`, with a `poster` picture for each clip.
 2. Build its bench in `src/town/workshop.ts` and add it to `benches`: where its label
    floats, and the point the camera centres on.
 3. Add a `.tag` link with `data-bench="my-project"` to `#stage` in `index.html`.

@@ -1,5 +1,6 @@
 import '@fontsource-variable/gabarito/wght.css';
 import './style.css';
+import { gallery } from './gallery';
 import type { Place } from './town';
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -17,6 +18,9 @@ function whereTo(): { place: Place; item: HTMLElement | null } {
 		item: section && target !== section ? target : null
 	};
 }
+
+/** Set once the islands can be drawn. They rest while a picture covers them. */
+let rest = (_: boolean) => {};
 
 async function open() {
 	const probe = document.createElement('canvas').getContext('webgl2');
@@ -89,7 +93,9 @@ async function open() {
 		first = false;
 	}
 	addEventListener('hashchange', route);
+	rest = town.rest;
 	addEventListener('keydown', (e) => {
+		if (document.querySelector('dialog[open]')) return;
 		if (e.key === 'Escape') {
 			const { place, item } = whereTo();
 			if (place !== 'town') location.hash = item ? place : 'town-square';
@@ -103,4 +109,5 @@ async function open() {
 	Object.assign(window, { mindPalace: town });
 }
 
+gallery((covered) => rest(covered));
 open();
