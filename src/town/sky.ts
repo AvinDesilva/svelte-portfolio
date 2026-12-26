@@ -74,9 +74,9 @@ export function backdrop(high: Color, low: Color, cloud: Color, clouds: Texture)
 						+ 0.7 * star(p + vec2(turn * 60.0 * 37.0, 0.0), 37.0, 60.0);
 					// How much cloud there is, how much of it is lit, and the light around the pointer
 					vec3 c = texture2D(clouds, gl_FragCoord.xy / size).rgb;
-					// Clouds can only climb so high. From just below the middle of the screen they thin out, their soft
+					// Clouds can only climb so high. From low on the screen they slowly thin out, their soft
 					// edges first, and above the ceiling the sky is clear.
-					float climb = smoothstep(0.4, 0.78, up);
+					float climb = smoothstep(0.12, 0.76, up);
 					float thick = max(0.0, c.r - climb * 0.6) / (1.0 - climb * 0.6) * (1.0 - climb);
 					air += vec3(0.86, 0.93, 1.0) * light * stars * smoothstep(0.22, 0.75, up) * (1.0 - thick);
 					// The folds take the colour of the horizon, and their edges are pale.
