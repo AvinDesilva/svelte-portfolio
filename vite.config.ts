@@ -22,7 +22,7 @@ const preloadIslands = (): Plugin => ({
 });
 
 export default defineConfig({
-	// Relative addresses, so the same build works on github.io/svelte-portfolio and on a custom domain.
+	// Relative addresses, so the same build works on github.io/portfolio and on a custom domain.
 	base: './',
 	plugins: [preloadIslands()],
 	build: {
