@@ -188,7 +188,7 @@ function paddler(crew: Troop) {
 	who.hang('ball', canoe, ink.woodDeep, [0.33, 0.12, 1.15], [0, 0.23, 0]);
 	who.hang('limb', who.hands[1], ink.woodLight, [0.05, 0.9, 0.05], [0, 0.35, 0]);
 	who.hang('box', who.hands[1], ink.woodLight, [0.16, 0.34, 0.04], [0, -0.75, 0]);
-	who.hang('banana', canoe, ink.gold, [0.13, 0.13, 0.13], [0, 0.4, 0.75], [1.4, 0, 0]);
+	who.banana(canoe, 0.2, [0, 0.4, 0.75], [0, 0.5, 0]);
 	return {
 		canoe,
 		/** `up` is how far it has climbed, `size` how big it is drawn. */

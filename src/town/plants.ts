@@ -239,7 +239,7 @@ export function fern(b: Batch, x: number, z: number, s: number, rand: Rand, y = 
 		);
 }
 
-/** Banana plant, with a hand of bananas under the leaves. */
+/** Banana plant, with a few bananas under the leaves. */
 export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y = 0) {
 	b.cyl(0.08 * s, 0.13 * s, 0.95 * s, ink.lime, x, y, z, 7, undefined, ink.leafDark);
 	const turn = rand() * 6;
@@ -252,17 +252,15 @@ export function banana(b: Batch, x: number, z: number, s: number, rand: Rand, y 
 			z,
 			[0, turn + i * 1.05, 0]
 		);
-	for (let i = 0; i < 5; i++)
-		b.box(
-			0.05 * s,
-			0.2 * s,
-			0.05 * s,
-			ink.gold,
-			x + Math.sin(turn + i * 0.35) * 0.17 * s,
-			y + 0.62 * s,
-			z + Math.cos(turn + i * 0.35) * 0.17 * s,
-			[0.3, 0, 0.2]
-		);
+	// Hanging by their stalks, each clear of the next
+	for (let i = 0; i < 3; i++) {
+		const a = turn + i * 1.05 - 1.05;
+		b.banana(0.13 * s, x + Math.sin(a) * 0.2 * s, y + 0.62 * s, z + Math.cos(a) * 0.2 * s, [
+			0,
+			a - 1.57,
+			-1.35
+		]);
+	}
 }
 
 /** A low bush dotted with orange fruit. */

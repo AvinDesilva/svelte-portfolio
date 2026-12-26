@@ -35,7 +35,9 @@ export interface Walker {
 	start: number;
 	/** Shows and hides what is carried. `t` is the time, `x` the place. */
 	carry?: (t: number, x: number) => void;
-	arms: (who: Monkey, step: number, x: number) => void;
+	arms: (who: Monkey, step: number, x: number, even: number) => void;
+	/** Changes even steps into uneven ones, which must keep the same pace over time. */
+	uneven?: (step: number) => number;
 }
 
 /** Sends a monkey around a round that stays on its own island. */
@@ -43,16 +45,60 @@ export function stroll(w: Walker, height = floorAt) {
 	const track = new Track(w.round);
 	// As many steps as the way needs, so the feet don't slide
 	const rate = w.round.getLength() / w.lap / PACE;
+	/** How much of the round one unit of `stride` is. */
+	const ahead = PACE / w.round.getLength();
 	const p = new Vector3();
 	return (t: number) => {
-		const facing = track.at((w.start + t / w.lap) % 1, p);
-		const step = t * rate + w.start * 20;
+		const even = t * rate + w.start * 20;
+		const step = w.uneven?.(even) ?? even;
+		const facing = track.at((w.start + t / w.lap + (step - even) * ahead + 1) % 1, p);
 		w.who.place(p.x, height(p.x, p.z), p.z, facing);
 		w.who.stride(step);
 		w.who.head.rotation.x = -0.08;
-		w.arms(w.who, step, p.x);
+		w.arms(w.who, step, p.x, even);
 		w.carry?.(t, p.x);
 	};
+}
+
+/** Length of the walking stick below the hand. */
+const STICK = 0.52;
+/** Steps, in `stride` units, from one time the stick is put down to the next. */
+const HOBBLE = Math.PI * 4;
+/** The part of that time in which the stick is in the air. */
+const AIR = 0.36;
+/** How much the walk slows down while the stick is in the air, and speeds up on the pull. */
+const SURGE = 0.75;
+/** Where the tip is put down and where the hand is then, and how far the hand comes back on the pull. */
+const [FRONT, REACH, PULL] = [0.52, 0.42, 0.4];
+
+/** The part of the way covered at `k` of the time: slow while the stick goes forward, fast on the pull. */
+const covered = (k: number) => k - (SURGE * Math.sin((k - AIR / 2) * Math.PI * 2)) / (Math.PI * 2);
+/** Lets both feet stand while the stick is put forward. */
+const BOTH_DOWN = Math.PI / 2 - covered(AIR / 2) * HOBBLE;
+const hobble = (even: number) => covered(even / HOBBLE) * HOBBLE + BOTH_DOWN;
+
+/** The stick goes out in front, the monkey pulls itself up to it and past, and then picks it up behind. */
+function leanOnStick(who: Monkey, step: number, _x: number, even: number) {
+	const k = (even / HOBBLE) % 1;
+	/** Ground covered while the stick stands, as the monkey measures it. */
+	const way = ((covered(1) - covered(AIR)) * HOBBLE * PACE) / who.size;
+	who.swing(0, step);
+	if (k < AIR) {
+		const q = k / AIR;
+		const on = q * q * (3 - 2 * q);
+		who.stick(
+			1,
+			FRONT - way * (1 - on),
+			Math.sin(q * Math.PI) * 0.13,
+			REACH - PULL * (1 - on),
+			STICK,
+			0.03
+		);
+	} else {
+		const gone = (covered(k) - covered(AIR)) / (covered(1) - covered(AIR));
+		const pull = Math.sin(gone * Math.PI) ** 2;
+		who.stick(1, FRONT - way * gone, 0, REACH - PULL * gone, STICK, 0.03 + pull * 0.09);
+	}
 }
 
 /** The monkeys that wander in and out of all rooms and over the bridges. */
@@ -93,18 +139,9 @@ export function travellers(crew: Troop) {
 
 	const guard = new Monkey(crew, { fur: '#5e3d2a', bib: '#3f8a5c', top: ink.gold, cap: '#3f8a5c' });
 	const baker = new Monkey(crew, { fur: '#c07a3a', face: '#ffc79c', top: ink.paper });
-	for (let i = 0; i < 4; i++)
-		baker.hang(
-			'banana',
-			baker.body,
-			ink.gold,
-			[0.15, 0.15, 0.15],
-			[i * 0.1 - 0.15, 0.22, 0.42],
-			[1.4, 0, i * 0.4]
-		);
+	baker.banana(baker.body, 0.27, [0, 0.235, 0.43]);
 	const runner = new Monkey(crew, { fur: '#3f3a3a', face: '#eba578', top: ink.red });
 	const elder = new Monkey(crew, { fur: '#8f8478', mane: '#f1ece0', top: '#27597c' });
-	const STICK = 0.52;
 	elder.hang(
 		'disc',
 		elder.hands[1],
@@ -127,10 +164,8 @@ export function travellers(crew: Troop) {
 			round: rounds.around,
 			lap: 166,
 			start: 0.82,
-			arms(who, step) {
-				who.swing(0, step);
-				who.stick(1, step, STICK);
-			}
+			uneven: hobble,
+			arms: leanOnStick
 		},
 		{
 			who: courier,

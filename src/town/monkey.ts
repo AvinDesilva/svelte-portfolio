@@ -52,6 +52,7 @@ const turned = new Quaternion();
 const held = new Quaternion();
 const angles = new Euler();
 const point = new Vector3();
+const tip = new Vector3();
 const upright = new Matrix4();
 
 /** Where a foot is in its step: how high it is lifted, and from 1 behind the body to -1 in front of it. */
@@ -259,16 +260,16 @@ export class Monkey extends Creature {
 			this.ears[k].rotation.set(0, s * (Math.min(0, this.perked) * -0.35 - swept), s * up);
 		}
 		const { crown, hat } = this;
-		const tip = limit(behind.x * 2.5, 0.35) + flick * (which ? 1 : -1) * 0.5;
+		const side = limit(behind.x * 2.5, 0.35) + flick * (which ? 1 : -1) * 0.5;
 		if (hat) {
 			// A hat sits loose: it hops off the head a little and rocks
 			crown.position.y = CROWN.hat.y + Math.max(0, bounce * 0.13 + this.perked * 0.02);
-			crown.rotation.set(swept * 0.3 - this.perked * 0.05, 0, -tip * 0.35);
+			crown.rotation.set(swept * 0.3 - this.perked * 0.05, 0, -side * 0.35);
 		} else {
 			// Hair is soft: it stretches, bends after the head, stands up with the ears and lies back with them
 			const tall = 1 + bounce * 0.7 + this.perked * 0.15;
 			crown.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
-			crown.rotation.set(swept * 1.4 + Math.min(0, this.perked) * 0.5, 0, -tip * 1.4);
+			crown.rotation.set(swept * 1.4 + Math.min(0, this.perked) * 0.5, 0, -side * 1.4);
 		}
 	}
 
@@ -383,25 +384,48 @@ export class Monkey extends Creature {
 	}
 
 	/**
-	 * Walks with a stick in the hand that reaches `long` below it. Its tip stands still on the ground while the
-	 * opposite foot does, and moves forward with it.
+	 * Holds a stick that reaches `long` below the hand. `foot` is how far in front its tip is, `lift` how high above
+	 * the ground, and `hand` how far in front the hand is. The body leans forward by `lean`. Comes after `stride`.
 	 */
-	stick(side: 0 | 1, phase: number, long: number) {
-		const { lift, along } = pacing(phase + (side ? 0 : Math.PI));
+	stick(side: 0 | 1, foot: number, lift: number, hand: number, long: number, lean = 0) {
+		const { body, head, hips } = this;
+		body.rotation.x = lean;
+		// The head and the legs stay as they were
+		head.rotation.x -= lean;
+		for (const h of hips) h.rotation.x -= lean;
 		const x = side ? 0.42 : -0.42;
-		const foot = 0.34 - along * STEP;
-		const hand = 0.36 - along * STEP * 0.4;
 		const up = Math.sqrt(long * long - (foot - hand) ** 2);
-		// The body leans a little from side to side, and the ground doesn't
-		const roll = this.body.rotation.z;
-		const ground = 0.012 - this.body.position.y - x * Math.sin(roll);
-		this.grab(side, x, ground + lift * 0.05 + up, hand);
-		const way = point.set(0, -up, foot - hand).normalize();
-		this.hands[side].quaternion
+		// From the ground's directions to those of the body
+		turned.copy(body.quaternion).invert();
+		const way = tip
+			.set(0, -up, foot - hand)
+			.normalize()
+			.applyQuaternion(turned);
+		point
+			.set(x, 0.012 + lift + up, hand)
+			.sub(body.position)
+			.applyQuaternion(turned);
+		this.grab(side, point.x, point.y, point.z);
+		this.level(side).multiply(turned.setFromUnitVectors(DOWN, way));
+	}
+
+	/** Turns a hand the way the body faces, whatever its arm does. */
+	private level(side: 0 | 1) {
+		return this.hands[side].quaternion
 			.copy(this.arms[side].quaternion)
 			.multiply(this.elbows[side].quaternion)
-			.invert()
-			.multiply(turned.setFromUnitVectors(DOWN, way));
+			.invert();
+	}
+
+	/** Puts a banana upright in the right hand, for `eat`. */
+	snack() {
+		this.banana(this.hands[1], 0.18, [0, 0.13, 0], [0, -Math.PI / 2, Math.PI / 2]);
+	}
+
+	/** Brings that banana from the lap to the mouth, as `bite` goes from 0 to 1. */
+	eat(bite: number) {
+		this.grab(1, 0.22 - bite * 0.2, 0.05 + bite * 0.12, 0.42 + bite * 0.02);
+		this.level(1);
 	}
 
 	/** An open book held by its sides in both hands, with the pages towards the face. */

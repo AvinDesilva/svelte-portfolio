@@ -24,6 +24,7 @@ import {
 	Vector3,
 	type Camera
 } from 'three';
+import { bananaShape, ENDS, PEEL } from './banana';
 import { faceShape, mouthShape } from './face';
 
 /** Length of a monkey's upper arm, and of its lower one. */
@@ -70,7 +71,8 @@ const shapes = {
 	spark: () => new BoxGeometry(1, 1, 1),
 	/** The soft round shadow under an animal, far cheaper than a real one on every frame. */
 	shade: () => new CylinderGeometry(0.3, 0.3, 0.004, 14),
-	banana: () => new TorusGeometry(1, 0.3, 5, 7, 2.1),
+	banana: () => bananaShape('peel'),
+	bananaEnds: () => bananaShape('ends'),
 	tail: () =>
 		new TubeGeometry(
 			new CatmullRomCurve3(
@@ -187,6 +189,12 @@ export class Creature {
 		turn: Size = [0, 0, 0]
 	) {
 		this.troop.hang(part, on, color, size, at, turn);
+	}
+
+	/** Hangs a banana on a joint, about twice `size` long. Unturned, it lies on its back with its middle at `at`. */
+	banana(on: Object3D, size: number, at: Size, turn?: Size) {
+		this.hang('banana', on, PEEL, [size, size, size], at, turn);
+		this.hang('bananaEnds', on, ENDS, [size, size, size], at, turn);
 	}
 
 	place(x: number, y: number, z: number, ry = 0) {

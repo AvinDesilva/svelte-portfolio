@@ -381,10 +381,9 @@ function furnish(room: Room, crew: Troop) {
 			b.box(0.24, 0.012, 0.32, ink.paper, x, 0, z, [0, r, 0]);
 		b.cyl(0.05, 0.06, 0.09, ink.navy, -0.33, 0, -0.42, 8);
 		b.box(0.015, 0.24, 0.015, ink.paper, -0.32, 0.06, -0.42, [0, 0, -0.4]);
-		// A bowl of bananas keeps everyone going
+		// A banana in a bowl keeps everyone going
 		b.cyl(0.18, 0.09, 0.09, '#3b8f96', 0.75, 0, -0.12, 10);
-		for (let i = 0; i < 4; i++)
-			b.ring(0.12, 0.035, ink.gold, 0.75, 0.09 + i * 0.02, -0.12, [quarter, i * 0.4, i * 1.4], 2.1);
+		b.banana(0.2, 0.75, 0.13, -0.12, [0, 0.5, 0]);
 	});
 	const stool = (x: number, z: number, c: string) => {
 		b.cyl(0.2, 0.2, 0.07, c, x, FLOOR + 0.35, z, 12);
@@ -499,7 +498,7 @@ function furnish(room: Room, crew: Troop) {
 					rand() * 0.5 - 0.25,
 					0
 				]);
-			b.ring(0.1, 0.03, ink.gold, -0.62, 0.03, 0.15, [quarter, 0, 0], 2.1);
+			b.banana(0.13, -0.62, 0.035, 0.15, [quarter, 0, 0]);
 		},
 		0.66
 	);

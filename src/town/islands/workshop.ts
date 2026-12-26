@@ -58,17 +58,15 @@ function cart(b: Batch, x: number, z: number, ry: number) {
 				b.box(0.05, 0.78, 0.05, ink.woodTop, s * 0.74, 0.05, 0.1, [(i * Math.PI) / 4, 0, 0]);
 			b.cyl(0.04, 0.04, 1.3, ink.bamboo, s * 0.42, -0.12, 1.65, 6, [1.35, 0, 0]);
 		}
+		// Side by side in two rows, so each one can be told apart
 		const rand = seeded(2);
-		for (let i = 0; i < 26; i++)
-			b.ring(
-				0.19,
-				0.055,
-				i % 5 ? ink.gold : ink.lime,
-				(rand() - 0.5) * 0.85,
-				0.66 + rand() * 0.34,
-				(rand() - 0.5) * 1.6,
-				[rand() * 1.2, rand() * 6, rand() * 2],
-				2.1
+		for (let i = 0; i < 12; i++)
+			b.banana(
+				0.27,
+				(i % 2 ? 0.27 : -0.27) + (rand() - 0.5) * 0.06,
+				0.63 + rand() * 0.05,
+				Math.floor(i / 2) * 0.32 - 0.8,
+				[(rand() - 0.5) * 0.5, (rand() - 0.5) * 0.3, 0]
 			);
 	});
 }
@@ -467,14 +465,7 @@ function furnish(room: Room, crew: Troop) {
 	climber.hang('box', climber.hands[1], ink.steelLight, [0.07, 0.26, 0.07], [0, -0.08, 0]);
 	const snacker = new Monkey(crew, { fur: '#9a6a3e' });
 	snacker.place(4.4, y + 1.03, -1.2, 0.5).sit(0.2);
-	snacker.hang(
-		'banana',
-		snacker.hands[1],
-		ink.gold,
-		[0.11, 0.11, 0.11],
-		[0, 0, 0.08],
-		[0, 1.57, 0]
-	);
+	snacker.snack();
 
 	// Ears a little back, for work that takes care
 	for (const who of [planer, carver, drafter]) who.look(0, 0, -0.35);
@@ -524,7 +515,7 @@ function furnish(room: Room, crew: Troop) {
 		climber.work(0, -0.5, -0.5);
 		climber.head.rotation.x = 0.35;
 		const bite = Math.sin(t * 1.1) * 0.5 + 0.5;
-		snacker.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		snacker.eat(bite);
 		snacker.look(chew(bite, t), 0, bite * 0.7);
 		snacker.reach(0, 0.3, -2.2);
 		snacker.knees[0].rotation.x = KNEES_OUT + Math.sin(t * 2) * 0.17;
@@ -559,14 +550,7 @@ function outdoors(crew: Troop) {
 	// On the deck in the big tree
 	const lookout = new Monkey(crew, { fur: '#4a3226' });
 	lookout.place(deck.x, deck.y, deck.z, 0.7).sit(0.1);
-	lookout.hang(
-		'banana',
-		lookout.hands[1],
-		ink.gold,
-		[0.11, 0.11, 0.11],
-		[0, 0, 0.08],
-		[0, 1.57, 0]
-	);
+	lookout.snack();
 	lookout.reach(0, 0.5, -2.5);
 	// Swinging on a vine from the tree's longest bough
 	const swing = new Object3D();
@@ -585,9 +569,9 @@ function outdoors(crew: Troop) {
 		fetch(t);
 		outside.head.rotation.y = Math.sin(t * 0.7) * 0.17;
 		const bite = Math.sin(t * 0.9) * 0.5 + 0.5;
-		lookout.work(1, -0.7 - bite * 0.45, -0.9 - bite * 0.85, 0.12);
+		lookout.eat(bite);
 		lookout.look(chew(bite, t), 0, 0.8);
-		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4;
+		lookout.head.rotation.y = Math.sin(t * 0.5) * 0.4 * (1 - bite);
 		for (const s of [0, 1] as const) lookout.ankles[s].rotation.x = Math.sin(t * 2 + s * 3) * 0.14;
 		swing.rotation.set(Math.sin(t * 1.5) * 0.42, 0.7, 0, 'YXZ');
 		swinger.reach(0, -0.4 + Math.sin(t * 1.5) * 0.33, -0.3, -0.5);
