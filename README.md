@@ -11,28 +11,29 @@ npm run budget   # weigh the islands and animals
 
 ## Where things are
 
-| Where                                                                      | What                                                                                           |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `index.html`                                                               | All the words: the heading, each project and the library. It reads as a plain page without 3D. |
-| `src/main.ts`                                                              | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                |
-| `src/gallery.ts`                                                           | Plays each project's clips and opens its pictures large.                                       |
-| `src/town/islands/`                                                        | One file for each island, and the list of all of them in `index.ts`.                           |
-| `src/town/map.ts`                                                          | Where the islands, bridges and shared walking rounds are.                                      |
-| `src/town/crowd.ts`                                                        | Draws all animals together. `Creature` is what every animal is built on.                       |
-| `src/town/banana.ts`                                                       | The shape of a banana, for animals (`who.banana`) and for the islands (`b.banana`).            |
-| `src/town/clothes.ts`                                                      | Shirts, sleeves and dungarees, each following the shape of the chest.                          |
-| `src/town/hats.ts`                                                         | The baseball cap and the hard hat.                                                             |
-| `src/town/props.ts`                                                        | Bigger things that animals hold: the toolbox and the watering can.                             |
-| `src/town/ease.ts`                                                         | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.   |
-| `src/town/monkey.ts`, `pelican.ts`                                         | The animals. `rider.ts` is the macaw in the corner with its own small picture.                 |
-| `src/town/face.ts`                                                         | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.      |
-| `src/town/walkers.ts`                                                      | Sends monkeys around their rounds.                                                             |
-| `src/town/index.ts`                                                        | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.        |
-| `src/town/controls.ts`                                                     | Turning, tilting and zooming by touch, mouse and wheel.                                        |
-| `src/town/looks.ts`, `moods.ts`                                            | The materials that everything shares, and the colours the dice switch between.                 |
-| `src/town/kit.ts`                                                          | `Batch`, which merges many small shapes into one mesh, and the palette.                        |
-| `src/town/land.ts`, `plants.ts`, `furniture.ts`, `platform.ts`, `signs.ts` | Parts to build an island from.                                                                 |
-| `src/town/sky.ts`                                                          | The gradient, stars, curling clouds and birds, and the wind that moves clouds and boat.        |
+| Where                                                                      | What                                                                                                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `index.html`                                                               | All the words: the heading, each project and the library. It reads as a plain page without 3D.                           |
+| `src/main.ts`                                                              | Panels, addresses such as `#workshop` or `#battle-review`, and the dice button.                                          |
+| `src/steer.ts`                                                             | The corner button and the see-through ones it opens, which move, turn, zoom and recenter the islands, and the flat view. |
+| `src/gallery.ts`                                                           | Plays each project's clips and opens its pictures large.                                                                 |
+| `src/town/islands/`                                                        | One file for each island, and the list of all of them in `index.ts`.                                                     |
+| `src/town/map.ts`                                                          | Where the islands, bridges and shared walking rounds are.                                                                |
+| `src/town/crowd.ts`                                                        | Draws all animals together. `Creature` is what every animal is built on.                                                 |
+| `src/town/banana.ts`                                                       | The shape of a banana, for animals (`who.banana`) and for the islands (`b.banana`).                                      |
+| `src/town/clothes.ts`                                                      | Shirts, sleeves and dungarees, each following the shape of the chest.                                                    |
+| `src/town/hats.ts`                                                         | The baseball cap and the hard hat.                                                                                       |
+| `src/town/props.ts`                                                        | Bigger things that animals hold: the toolbox and the watering can.                                                       |
+| `src/town/ease.ts`                                                         | Soft starts and stops (`smooth`, `spell`). Use them wherever an animal changes what it does.                             |
+| `src/town/monkey.ts`, `pelican.ts`                                         | The animals. `rider.ts` is the macaw in the corner with its own small picture.                                           |
+| `src/town/face.ts`                                                         | Models the monkey's face as one smooth skin, and finds the spot on it for eyes and mouth.                                |
+| `src/town/walkers.ts`                                                      | Sends monkeys around their rounds.                                                                                       |
+| `src/town/index.ts`                                                        | Puts it all together: light, clicks, the rise when the page opens and the drawing loop.                                  |
+| `src/town/controls.ts`                                                     | Turning, tilting and zooming by touch, mouse and wheel.                                                                  |
+| `src/town/looks.ts`, `moods.ts`                                            | The materials that everything shares, and the colours the dice switch between.                                           |
+| `src/town/kit.ts`                                                          | `Batch`, which merges many small shapes into one mesh, and the palette.                                                  |
+| `src/town/land.ts`, `plants.ts`, `furniture.ts`, `platform.ts`, `signs.ts` | Parts to build an island from.                                                                                           |
+| `src/town/sky.ts`                                                          | The gradient, stars, curling clouds and birds, and the wind that moves clouds and boat.                                  |
 
 ## What keeps it fast
 
@@ -61,7 +62,7 @@ so the page still answers while it opens. Nothing moves by itself when the visit
 1. Give it a place in `places` in `src/town/map.ts`, about 22 from its neighbours, and a bridge in `bridges`. To send
    the shared walkers there, lead `rounds` over the bridge.
 2. Copy `src/town/islands/workshop.ts`, change what is on it, and add it to the list in `src/town/islands/index.ts`.
-   Widen `overview` and `upright` there until all islands fit.
+   Widen `overview`, `upright` and `level` there until all islands fit.
 3. Add a `<section>` with the same id to `<main>` in `index.html`, and a link to it in the `<nav>`.
 4. Run `npm run budget`.
 
